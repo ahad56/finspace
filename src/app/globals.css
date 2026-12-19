@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+:root {
+  --fs-navy-950: #061539;
+  --fs-navy-900: #0A2259;
+  --fs-navy-800: #11327A;
+  --fs-blue-600: #0B5ED7;
+  --fs-cyan-500: #00A8E8;
+  --fs-bg-canvas: #FFFFFF;
+  --fs-bg-subtle: #F7F9FC;
+  --fs-border: #E2E8F0;
+}
+
+body {
+  background-color: var(--fs-bg-subtle);
+  color: #0F172A;
+  font-family: var(--font-inter), var(--font-bangla), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
