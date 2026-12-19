@@ -1,0 +1,84 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { FieldValue } from 'firebase-admin/firestore';
+import { adminAuth, adminDb } from '@/lib/firebase-admin';
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const {
+      fullName,
+      studentId,
+      email,
+      mobile,
+      password,
+      departmentId,
+      batchId,
+      academicYear,
+      currentSemesterId,
+      universityId,
+    } = body;
+
+    if (!fullName || !studentId || !email || !mobile || !password || !departmentId || !batchId) {
+      return NextResponse.json({ error: 'All required fields must be filled.' }, { status: 400 });
+    }
+
+    const normalizedStudentId = String(studentId).trim().toUpperCase();
+    const normalizedEmail = String(email).trim().toLowerCase();
+
+    const userRecord = await adminAuth.createUser({
+      email: normalizedEmail,
+      password,
+      displayName: fullName.trim(),
+    });
+
+    try {
+      await adminDb.runTransaction(async (tx) => {
+        const indexRef = adminDb.doc(`student_id_index/${normalizedStudentId}`);
+        if ((await tx.get(indexRef)).exists) {
+          throw new Error('DUPLICATE_STUDENT_ID');
+        }
+
+        tx.set(indexRef, { uid: userRecord.uid, createdAt: FieldValue.serverTimestamp() });
+        tx.set(adminDb.doc(`users/${userRecord.uid}`), {
+          uid: userRecord.uid,
+          studentId: normalizedStudentId,
+          fullName: fullName.trim(),
+          email: normalizedEmail,
+          mobile: mobile.trim(),
+          role: 'student',
+          permissions: [],
+          universityId: universityId ?? 'default',
+          departmentId,
+          batchId,
+          academicYear,
+          currentSemesterId,
+          status: 'pending',
+          language: 'en',
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      });
+
+      await adminAuth.setCustomUserClaims(userRecord.uid, {
+        role: 'student',
+        status: 'pending',
+        batchId,
+        departmentId,
+        permissions: [],
+      });
+
+      return NextResponse.json(
+        { message: 'Registration submitted for FinSpace Admin approval.' },
+        { status: 201 }
+      );
+    } catch (err: any) {
+      await adminAuth.deleteUser(userRecord.uid);
+      if (err.message === 'DUPLICATE_STUDENT_ID') {
+        return NextResponse.json({ error: 'This Student ID is already registered.' }, { status: 409 });
+      }
+      throw err;
+    }
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message ?? 'Registration failed.' }, { status: 400 });
+  }
+}
