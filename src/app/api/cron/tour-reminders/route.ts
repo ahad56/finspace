@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb } from '@/lib/firebase-admin';
+import { getAdminDb } from '@/lib/firebase-admin';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const authHeader = req.headers.get('authorization');
@@ -8,6 +10,7 @@ export async function GET(req: NextRequest) {
     return new Response('Unauthorized', { status: 401 });
   }
 
+  const adminDb = getAdminDb();
   const today = new Date().toISOString().slice(0, 10);
   const threeDaysAhead = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10);
 
