@@ -40,7 +40,17 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Only Super Admin can modify accounts.' }, { status: 403 });
     }
 
-    const { targetUid, status, role, permissions, assignedBatchIds } = await req.json();
+    const {
+      targetUid,
+      status,
+      role,
+      permissions,
+      assignedBatchIds,
+      batchId,
+      departmentId,
+      currentSemesterId,
+    } = await req.json();
+
     if (!targetUid) {
       return NextResponse.json({ error: 'targetUid is required.' }, { status: 400 });
     }
@@ -58,20 +68,26 @@ export async function PATCH(req: NextRequest) {
     const nextRole = role ?? current.role;
     const nextPerms = Array.isArray(permissions) ? permissions : current.permissions ?? [];
     const nextBatches = Array.isArray(assignedBatchIds) ? assignedBatchIds : current.assignedBatchIds ?? [];
+    const nextBatchId = batchId ?? current.batchId;
+    const nextDeptId = departmentId ?? current.departmentId;
+    const nextSemId = currentSemesterId ?? current.currentSemesterId;
 
     await userRef.update({
       status: nextStatus,
       role: nextRole,
       permissions: nextPerms,
       assignedBatchIds: nextBatches,
+      batchId: nextBatchId,
+      departmentId: nextDeptId,
+      currentSemesterId: nextSemId,
       updatedAt: FieldValue.serverTimestamp(),
     });
 
     await adminAuth.setCustomUserClaims(targetUid, {
       role: nextRole,
       status: nextStatus,
-      batchId: current.batchId,
-      departmentId: current.departmentId,
+      batchId: nextBatchId,
+      departmentId: nextDeptId,
       permissions: nextPerms,
       assignedBatchIds: nextBatches,
     });
@@ -82,8 +98,8 @@ export async function PATCH(req: NextRequest) {
       action: 'USER_ACCOUNT_UPDATED',
       targetCollection: 'users',
       targetId: targetUid,
-      before: { status: current.status, role: current.role, permissions: current.permissions },
-      after: { status: nextStatus, role: nextRole, permissions: nextPerms },
+      before: { status: current.status, role: current.role, batchId: current.batchId },
+      after: { status: nextStatus, role: nextRole, batchId: nextBatchId },
       createdAt: FieldValue.serverTimestamp(),
     });
 
