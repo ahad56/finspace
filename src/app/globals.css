@@ -23,18 +23,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle FinSpace SaaS Grid Background (Auth & Hero accents) */
 .fs-grid-bg {
   background-color: #F8FAFC;
   background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
   background-size: 22px 22px;
 }
 
-/* Lightweight Premium Animations */
 @keyframes fsFadeInUp {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -45,7 +43,7 @@ body {
 @keyframes fsSlideUp {
   from {
     opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(22px);
   }
   to {
     opacity: 1;
@@ -53,12 +51,41 @@ body {
   }
 }
 
+@keyframes fsBarGrow {
+  from {
+    transform: scaleY(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
 .animate-fs-in {
-  animation: fsFadeInUp 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: fsFadeInUp 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.animate-fs-stagger-1 {
+  animation: fsFadeInUp 340ms cubic-bezier(0.2, 0.8, 0.2, 1) 40ms both;
+}
+.animate-fs-stagger-2 {
+  animation: fsFadeInUp 340ms cubic-bezier(0.2, 0.8, 0.2, 1) 100ms both;
+}
+.animate-fs-stagger-3 {
+  animation: fsFadeInUp 340ms cubic-bezier(0.2, 0.8, 0.2, 1) 160ms both;
+}
+.animate-fs-stagger-4 {
+  animation: fsFadeInUp 340ms cubic-bezier(0.2, 0.8, 0.2, 1) 220ms both;
 }
 
 .animate-fs-drawer {
-  animation: fsSlideUp 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fsSlideUp 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fs-bar {
+  transform-origin: bottom;
+  animation: fsBarGrow 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
