@@ -7,7 +7,7 @@
   --fs-blue-600: #0B5ED7;
   --fs-cyan-500: #00A8E8;
   --fs-bg-canvas: #FFFFFF;
-  --fs-bg-subtle: #F7F9FC;
+  --fs-bg-subtle: #F8FAFC;
   --fs-border: #E2E8F0;
 }
 
@@ -16,6 +16,49 @@ body {
   color: #0F172A;
   font-family: var(--font-inter), var(--font-bangla), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle FinSpace SaaS Grid Background (Auth & Hero accents) */
+.fs-grid-bg {
+  background-color: #F8FAFC;
+  background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Lightweight Premium Animations */
+@keyframes fsFadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fsSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fs-in {
+  animation: fsFadeInUp 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.animate-fs-drawer {
+  animation: fsSlideUp 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
