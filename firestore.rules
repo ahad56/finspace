@@ -1,0 +1,111 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isActive() {
+      return isSignedIn() && request.auth.token.status == 'active';
+    }
+    function role() {
+      return request.auth.token.role;
+    }
+    function isAdmin() {
+      return isActive() && role() == 'super_admin';
+    }
+    function isShareholder() {
+      return isActive() && role() == 'shareholder';
+    }
+    function hasPerm(perm) {
+      return isAdmin() || (isShareholder() && perm in request.auth.token.permissions);
+    }
+    function isOwner(userId) {
+      return isActive() && request.auth.uid == userId;
+    }
+    function sameBatch(batchId) {
+      return isActive() && (
+        isAdmin() ||
+        request.auth.token.batchId == batchId ||
+        (isShareholder() && batchId in request.auth.token.assignedBatchIds)
+      );
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == userId ||
+        isAdmin() ||
+        (isShareholder() && resource.data.batchId in request.auth.token.assignedBatchIds)
+      );
+      allow update: if isOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['mobile', 'photoURL', 'language', 'updatedAt']);
+      allow create, delete: if false;
+    }
+
+    match /{col}/{docId} {
+      allow read: if isActive() && col in ['universities', 'departments', 'batches', 'semesters', 'courses'];
+      allow write: if isAdmin() && col in ['universities', 'departments', 'batches', 'semesters', 'courses'];
+    }
+
+    match /notices/{id} {
+      allow read: if isActive() && (resource.data.audience == 'all' || sameBatch(resource.data.batchId));
+      allow write: if hasPerm('notices.publish');
+    }
+
+    match /routines/{id} {
+      allow read: if sameBatch(resource.data.batchId);
+      allow write: if hasPerm('routines.edit') && sameBatch(request.resource.data.batchId);
+    }
+
+    match /materials/{id} {
+      allow read: if sameBatch(resource.data.batchId);
+      allow create: if hasPerm('materials.upload') && sameBatch(request.resource.data.batchId)
+        && request.resource.data.uploadedByUid == request.auth.uid;
+      allow update, delete: if isAdmin()
+        || (hasPerm('materials.edit_all') && sameBatch(resource.data.batchId))
+        || (hasPerm('materials.edit_own') && resource.data.uploadedByUid == request.auth.uid);
+    }
+
+    match /attendance/{id} {
+      allow read: if isOwner(resource.data.userId) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /ai_history/{id} {
+      allow read: if isOwner(resource.data.userId);
+      allow write: if false;
+    }
+
+    match /notifications/{id} {
+      allow read: if isOwner(resource.data.userId);
+      allow update: if isOwner(resource.data.userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']);
+      allow create, delete: if false;
+    }
+
+    match /tour_transactions/{id} {
+      allow read: if isOwner(resource.data.userId) || hasPerm('tour_fund.view_reports');
+      allow write: if false;
+    }
+
+    match /tour_dues/{id} {
+      allow read: if isOwner(resource.data.userId) || hasPerm('tour_fund.view_reports');
+      allow write: if false;
+    }
+
+    match /tour_expenses/{id} {
+      allow read: if hasPerm('tour_fund.view_reports');
+      allow write: if false;
+    }
+
+    match /tour_fund_summary/{batchId} {
+      allow read: if sameBatch(batchId);
+      allow write: if false;
+    }
+
+    match /audit_logs/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}
