@@ -1,0 +1,21 @@
+{
+  "name": "FinSpace — University Academic & Management Platform",
+  "short_name": "FinSpace",
+  "description": "Centralized university classroom, academic management, and integrated Tour Fund portal.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0A2259",
+  "icons": [
+    {
+      "src": "/brand/finspace-emblem.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/brand/finspace-emblem.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
