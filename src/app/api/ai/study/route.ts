@@ -6,6 +6,8 @@ import { requireActor } from '@/lib/auth-guard';
 
 export const dynamic = 'force-dynamic';
 
+const CANDIDATE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+
 export async function POST(req: NextRequest) {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -67,13 +69,26 @@ RULES:
       ? `TEACHER-UPLOADED MATERIAL CONTEXT:\n${teacherContext}\n\nSTUDENT REQUEST:\n${prompt}`
       : `STUDENT REQUEST:\n${prompt}`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: fullUserPrompt,
-      config: { systemInstruction, temperature: 0.3 },
-    });
+    let answer = '';
+    let lastErr: unknown = null;
 
-    const answer = response.text ?? 'Unable to generate a response.';
+    for (const modelName of CANDIDATE_MODELS) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: fullUserPrompt,
+          config: { systemInstruction },
+        });
+        answer = response.text ?? '';
+        if (answer) break;
+      } catch (err: unknown) {
+        lastErr = err;
+      }
+    }
+
+    if (!answer) {
+      throw lastErr instanceof Error ? lastErr : new Error('Unable to generate a response.');
+    }
 
     await adminDb.collection('ai_history').add({
       userId: actor.uid,
@@ -87,8 +102,9 @@ RULES:
     });
 
     return NextResponse.json({ answer, sourcesUsed: availableSources });
-  } catch (err: any) {
-    const status = err.message === 'UNAUTHORIZED' ? 401 : 500;
-    return NextResponse.json({ error: err.message ?? 'FinSpace AI error.' }, { status });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'FinSpace AI error.';
+    const status = msg === 'UNAUTHORIZED' ? 401 : 500;
+    return NextResponse.json({ error: msg }, { status });
   }
 }
