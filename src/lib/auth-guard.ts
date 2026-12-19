@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { adminAuth } from './firebase-admin';
+import { getAdminAuth } from './firebase-admin';
 import type { PermissionKey, UserRole } from '@/types/database';
 
 export interface VerifiedActor {
@@ -20,7 +20,7 @@ export async function requireActor(
     throw new Error('UNAUTHORIZED');
   }
   const token = authHeader.slice(7);
-  const decoded = await adminAuth.verifyIdToken(token, true);
+  const decoded = await getAdminAuth().verifyIdToken(token, true);
 
   if (decoded.status !== 'active') {
     throw new Error('ACCOUNT_NOT_ACTIVE');
