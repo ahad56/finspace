@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb } from '@/lib/firebase-admin';
+import { getAdminDb } from '@/lib/firebase-admin';
 import { requireActor } from '@/lib/auth-guard';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   try {
+    const adminDb = getAdminDb();
     const actor = await requireActor(req, 'tour_fund.add_contribution');
     const { targetUid, amount, month, paymentDate, reference, note } = await req.json();
 
