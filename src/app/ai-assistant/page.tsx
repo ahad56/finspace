@@ -26,10 +26,11 @@ export default function AiAssistantPage() {
 
   const [courseId, setCourseId] = useState('');
   const [materialId, setMaterialId] = useState('');
-  const [mode, setMode] = useState('ask');
+  const [mode, setMode] = useState('eli10');
   const [lang, setLang] = useState<'en' | 'bn' | 'mix'>('mix');
   const [prompt, setPrompt] = useState('');
   const [structured, setStructured] = useState<StructuredStudyData | null>(null);
+  const [lastMode, setLastMode] = useState('eli10');
   const [lab, setLab] = useState<ConceptLabData | null>(null);
   const [authToken, setAuthToken] = useState('');
   const [sources, setSources] = useState<string[]>([]);
@@ -82,6 +83,7 @@ export default function AiAssistantPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'AI request failed');
       setSources(data.sourcesUsed ?? []);
+      setLastMode(mode);
 
       if (data.lab) {
         setLab(data.lab);
@@ -109,7 +111,7 @@ export default function AiAssistantPage() {
               <div className="p-1.5 rounded-lg bg-white/15"><Bot size={18} /></div>
               <div>
                 <h2 className="text-sm font-bold">FinSpace Visual Study &amp; Concept Lab</h2>
-                <p className="text-[11px] text-white/80">Diagrams • Formulas • Theory &amp; Math Simulation Game</p>
+                <p className="text-[11px] text-white/80">ELI10 Story Method • Diagrams • Simulation Game</p>
               </div>
             </div>
             <Badge variant="active">VISUAL AI</Badge>
@@ -117,17 +119,18 @@ export default function AiAssistantPage() {
 
           <form onSubmit={askAi} className="p-4 sm:p-5 space-y-3.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-              <select value={courseId} onChange={(e) => setCourseId(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+              <select value={courseId} onChange={(e) => setCourseId(e.target.value)} className="px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl">
                 <option value="">All Courses (General)</option>
                 {courses.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.title}</option>)}
               </select>
-              <select value={materialId} onChange={(e) => setMaterialId(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+              <select value={materialId} onChange={(e) => setMaterialId(e.target.value)} className="px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl">
                 <option value="">No Specific Material</option>
                 {materials.filter((m) => !courseId || m.courseId === courseId).map((m) => (
                   <option key={m.id} value={m.id}>{m.title}</option>
                 ))}
               </select>
-              <select value={mode} onChange={(e) => setMode(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+              <select value={mode} onChange={(e) => setMode(e.target.value)} className="px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl font-medium">
+                <option value="eli10">🎈 ELI10 Method (গল্প ও উদাহরণে সহজ পাঠ)</option>
                 <option value="ask">Visual Concept &amp; Diagram</option>
                 <option value="explain">Step-by-Step Math / Theory</option>
                 <option value="exam_answer">Exam-Ready Structured Answer</option>
@@ -135,7 +138,7 @@ export default function AiAssistantPage() {
                 <option value="short_notes">Visual Short Notes</option>
                 <option value="summarize">Summarize Material</option>
               </select>
-              <select value={lang} onChange={(e) => setLang(e.target.value as 'en' | 'bn' | 'mix')} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+              <select value={lang} onChange={(e) => setLang(e.target.value as 'en' | 'bn' | 'mix')} className="px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl">
                 <option value="mix">English + বাংলা Mix</option>
                 <option value="en">English Only</option>
                 <option value="bn">বাংলা Only</option>
@@ -147,17 +150,19 @@ export default function AiAssistantPage() {
               required
               placeholder={
                 mode === 'game_lab'
-                  ? 'Enter any concept or formula to launch a 3-stage interactive simulation game (e.g. Compound Interest, Break-Even Analysis, CAPM)...'
-                  : 'Enter any topic, theory, or math problem for a visual flowchart & box-by-box explanation...'
+                  ? 'Enter any concept or formula to launch a 3-stage interactive simulation game (e.g. EBIT, Break-Even Analysis, Future Value)...'
+                  : mode === 'eli10'
+                  ? 'Ask anything (e.g. What is EBIT?) — AI will explain step-by-step starting with a super simple story & example!'
+                  : 'Enter any topic, theory, or math problem...'
               }
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl"
+              className="w-full px-3.5 py-3 text-sm sm:text-base bg-slate-50/70 border border-slate-200 rounded-xl"
             />
             {error && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">{error}</div>}
-            <button type="submit" disabled={busy} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold disabled:opacity-60">
+            <button type="submit" disabled={busy} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs sm:text-sm font-semibold disabled:opacity-60">
               {mode === 'game_lab' ? <Gamepad2 size={15} /> : <Send size={14} />}
-              {busy ? 'Building Visual Guide...' : mode === 'game_lab' ? 'Launch Concept Lab Game' : 'Generate Visual Explanation'}
+              {busy ? 'Building Visual Guide...' : mode === 'game_lab' ? 'Launch Concept Lab Game' : 'Explain Visually'}
             </button>
           </form>
         </Card>
@@ -175,16 +180,17 @@ export default function AiAssistantPage() {
         )}
 
         {structured && !busy && (
-          <Card className="p-4 sm:p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <Card className="p-4 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A2259]">
-                <Sparkles size={14} className="text-[#6D4AFF]" /> Visual Study Card
+                <Sparkles size={14} className="text-[#6D4AFF]" />{' '}
+                {lastMode === 'eli10' ? 'ELI10 Story-First Guide' : 'Visual Study Card'}
               </span>
               <Badge variant={sources.length > 0 ? 'paid' : 'waived'}>
                 {sources.length > 0 ? `Sources: ${sources.join(', ')}` : 'Structured Knowledge'}
               </Badge>
             </div>
-            <AiResponseView data={structured} />
+            <AiResponseView data={structured} isEli10={lastMode === 'eli10'} />
           </Card>
         )}
 
@@ -198,12 +204,12 @@ export default function AiAssistantPage() {
           ) : (
             <div className="divide-y divide-slate-100">
               {history.map((h) => (
-                <div key={h.id} className="p-4 space-y-3">
+                <div key={h.id} className="p-4 sm:p-5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-[#0A2259]">Q: {h.prompt}</p>
+                    <p className="text-sm font-bold text-[#0A2259]">Q: {h.prompt}</p>
                     <Badge variant="inactive">{h.mode.toUpperCase()}</Badge>
                   </div>
-                  <AiResponseView data={h.answer} />
+                  <AiResponseView data={h.answer} isEli10={h.mode === 'eli10'} />
                 </div>
               ))}
             </div>
