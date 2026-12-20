@@ -17,18 +17,19 @@ export async function POST(req: NextRequest) {
       mobile,
       password,
       departmentId,
-      batchId,
       academicYear,
       currentSemesterId,
       universityId,
     } = body;
 
-    if (!fullName || !studentId || !email || !mobile || !password || !departmentId || !batchId) {
+    if (!fullName || !studentId || !email || !mobile || !password || !departmentId || !currentSemesterId) {
       return NextResponse.json({ error: 'All required fields must be filled.' }, { status: 400 });
     }
 
     const normalizedStudentId = String(studentId).trim().toUpperCase();
     const normalizedEmail = String(email).trim().toLowerCase();
+    const normalizedDept = String(departmentId).trim().toUpperCase();
+    const normalizedSem = String(currentSemesterId).trim().toUpperCase();
 
     const userRecord = await adminAuth.createUser({
       email: normalizedEmail,
@@ -53,10 +54,9 @@ export async function POST(req: NextRequest) {
           role: 'student',
           permissions: [],
           universityId: universityId ?? 'default',
-          departmentId,
-          batchId,
-          academicYear,
-          currentSemesterId,
+          departmentId: normalizedDept,
+          academicYear: String(academicYear || new Date().getFullYear()).trim(),
+          currentSemesterId: normalizedSem,
           status: 'pending',
           language: 'en',
           createdAt: FieldValue.serverTimestamp(),
@@ -67,8 +67,8 @@ export async function POST(req: NextRequest) {
       await adminAuth.setCustomUserClaims(userRecord.uid, {
         role: 'student',
         status: 'pending',
-        batchId,
-        departmentId,
+        currentSemesterId: normalizedSem,
+        departmentId: normalizedDept,
         permissions: [],
       });
 
@@ -76,14 +76,15 @@ export async function POST(req: NextRequest) {
         { message: 'Registration submitted for FinSpace Admin approval.' },
         { status: 201 }
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       await adminAuth.deleteUser(userRecord.uid);
-      if (err.message === 'DUPLICATE_STUDENT_ID') {
+      if (err instanceof Error && err.message === 'DUPLICATE_STUDENT_ID') {
         return NextResponse.json({ error: 'This Student ID is already registered.' }, { status: 409 });
       }
       throw err;
     }
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message ?? 'Registration failed.' }, { status: 400 });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Registration failed.';
+    return NextResponse.json({ error: msg }, { status: 400 });
   }
 }
