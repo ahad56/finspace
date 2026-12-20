@@ -7,8 +7,8 @@ import { Bot, Send, Sparkles, BookOpen, History, Gamepad2 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
-import { AiResponseView } from '@/components/modules/AiResponseView';
-import { AiQuizGame, type QuizQuestion } from '@/components/modules/AiQuizGame';
+import { AiResponseView, type StructuredStudyData } from '@/components/modules/AiResponseView';
+import { AiStudyGame, type ConceptLabData } from '@/components/modules/AiStudyGame';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/lib/firebase-client';
 
@@ -29,8 +29,9 @@ export default function AiAssistantPage() {
   const [mode, setMode] = useState('ask');
   const [lang, setLang] = useState<'en' | 'bn' | 'mix'>('mix');
   const [prompt, setPrompt] = useState('');
-  const [answer, setAnswer] = useState('');
-  const [quiz, setQuiz] = useState<QuizQuestion[] | null>(null);
+  const [structured, setStructured] = useState<StructuredStudyData | null>(null);
+  const [lab, setLab] = useState<ConceptLabData | null>(null);
+  const [authToken, setAuthToken] = useState('');
   const [sources, setSources] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -55,7 +56,7 @@ export default function AiAssistantPage() {
         if (hSnap.status === 'fulfilled') {
           const list = hSnap.value.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AiHistoryItem, 'id'>) }));
           list.sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
-          setHistory(list.slice(0, 10));
+          setHistory(list.slice(0, 8));
         }
       } finally {
         setFetching(false);
@@ -68,10 +69,11 @@ export default function AiAssistantPage() {
     if (!firebaseUser || !prompt.trim()) return;
     setBusy(true);
     setError('');
-    setAnswer('');
-    setQuiz(null);
+    setStructured(null);
+    setLab(null);
     try {
       const token = await firebaseUser.getIdToken();
+      setAuthToken(token);
       const res = await fetch('/api/ai/study', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -80,11 +82,15 @@ export default function AiAssistantPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'AI request failed');
       setSources(data.sourcesUsed ?? []);
-      if (data.quiz) {
-        setQuiz(data.quiz);
-      } else {
-        setAnswer(data.answer);
-        setHistory((prev) => [{ id: Date.now().toString(), prompt, answer: data.answer, mode }, ...prev]);
+
+      if (data.lab) {
+        setLab(data.lab);
+      } else if (data.structured) {
+        setStructured(data.structured);
+        setHistory((prev) => [
+          { id: Date.now().toString(), prompt, answer: JSON.stringify(data.structured), mode },
+          ...prev,
+        ]);
       }
       setPrompt('');
     } catch (err: unknown) {
@@ -100,13 +106,13 @@ export default function AiAssistantPage() {
         <Card className="overflow-hidden">
           <div className="bg-[#0A2259] px-5 py-3.5 text-white flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="p-1.5 rounded-lg bg-white/10"><Bot size={18} className="text-sky-300 dark:text-emerald-300" /></div>
+              <div className="p-1.5 rounded-lg bg-white/15"><Bot size={18} /></div>
               <div>
-                <h2 className="text-sm font-bold">FinSpace AI Study Assistant</h2>
-                <p className="text-[11px] text-slate-300">English • বাংলা • Mix • Interactive Quiz Game</p>
+                <h2 className="text-sm font-bold">FinSpace Visual Study &amp; Concept Lab</h2>
+                <p className="text-[11px] text-white/80">Diagrams • Formulas • Theory &amp; Math Simulation Game</p>
               </div>
             </div>
-            <Badge variant="active">SMART STUDY</Badge>
+            <Badge variant="active">VISUAL AI</Badge>
           </div>
 
           <form onSubmit={askAi} className="p-4 sm:p-5 space-y-3.5">
@@ -122,15 +128,15 @@ export default function AiAssistantPage() {
                 ))}
               </select>
               <select value={mode} onChange={(e) => setMode(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
-                <option value="ask">Ask Academic Question</option>
-                <option value="explain">Step-by-Step Explanation</option>
-                <option value="exam_answer">Exam-Ready Answer</option>
-                <option value="game_quiz">🎮 Interactive Quiz Game</option>
-                <option value="short_notes">Short Notes</option>
+                <option value="ask">Visual Concept &amp; Diagram</option>
+                <option value="explain">Step-by-Step Math / Theory</option>
+                <option value="exam_answer">Exam-Ready Structured Answer</option>
+                <option value="game_lab">🎮 Interactive Concept Lab (Game)</option>
+                <option value="short_notes">Visual Short Notes</option>
                 <option value="summarize">Summarize Material</option>
               </select>
               <select value={lang} onChange={(e) => setLang(e.target.value as 'en' | 'bn' | 'mix')} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
-                <option value="mix">English + বাংলা Mix (Recommended)</option>
+                <option value="mix">English + বাংলা Mix</option>
                 <option value="en">English Only</option>
                 <option value="bn">বাংলা Only</option>
               </select>
@@ -139,51 +145,65 @@ export default function AiAssistantPage() {
             <textarea
               rows={3}
               required
-              placeholder={mode === 'game_quiz' ? 'Write a topic to start a 5-question study game (e.g. Time Value of Money)...' : 'Ask a question, paste a math problem, or request a summary...'}
+              placeholder={
+                mode === 'game_lab'
+                  ? 'Enter any concept or formula to launch a 3-stage interactive simulation game (e.g. Compound Interest, Break-Even Analysis, CAPM)...'
+                  : 'Enter any topic, theory, or math problem for a visual flowchart & box-by-box explanation...'
+              }
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl"
             />
             {error && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">{error}</div>}
             <button type="submit" disabled={busy} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold disabled:opacity-60">
-              {mode === 'game_quiz' ? <Gamepad2 size={15} /> : <Send size={14} />}
-              {busy ? 'Preparing...' : mode === 'game_quiz' ? 'Start Study Game' : 'Ask FinSpace AI'}
+              {mode === 'game_lab' ? <Gamepad2 size={15} /> : <Send size={14} />}
+              {busy ? 'Building Visual Guide...' : mode === 'game_lab' ? 'Launch Concept Lab Game' : 'Generate Visual Explanation'}
             </button>
           </form>
         </Card>
 
-        {busy && <Card className="p-5 space-y-3"><Skeleton className="h-5 w-48" /><Skeleton className="h-14 w-full" /></Card>}
+        {busy && <Card className="p-5 space-y-3"><Skeleton className="h-6 w-52" /><Skeleton className="h-24 w-full" /><Skeleton className="h-20 w-full" /></Card>}
 
-        {quiz && !busy && (
+        {lab && !busy && (
           <Card className="p-4 sm:p-5 space-y-3">
             <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-              <Gamepad2 size={16} className="text-sky-600 dark:text-emerald-400" />
-              <span className="text-xs font-bold text-[#0A2259]">Interactive FinSpace Study Game</span>
+              <Gamepad2 size={16} className="text-[#6D4AFF]" />
+              <span className="text-xs font-bold text-[#0A2259]">Interactive Concept Lab (Theory &amp; Math Simulation)</span>
             </div>
-            <AiQuizGame questions={quiz} />
+            <AiStudyGame lab={lab} authToken={authToken} outputLanguage={lang} />
           </Card>
         )}
 
-        {answer && !busy && (
+        {structured && !busy && (
           <Card className="p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A2259]"><Sparkles size={14} className="text-sky-500 dark:text-emerald-400" /> FinSpace AI Response</span>
-              <Badge variant={sources.length > 0 ? 'paid' : 'waived'}>{sources.length > 0 ? `Sources: ${sources.join(', ')}` : 'General Knowledge'}</Badge>
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A2259]">
+                <Sparkles size={14} className="text-[#6D4AFF]" /> Visual Study Card
+              </span>
+              <Badge variant={sources.length > 0 ? 'paid' : 'waived'}>
+                {sources.length > 0 ? `Sources: ${sources.join(', ')}` : 'Structured Knowledge'}
+              </Badge>
             </div>
-            <AiResponseView text={answer} />
+            <AiResponseView data={structured} />
           </Card>
         )}
 
         <Card className="overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2"><History size={15} className="text-[#0A2259]" /><h3 className="text-sm font-bold text-[#0A2259]">My Private AI History</h3></div>
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
+            <History size={15} className="text-[#0A2259]" />
+            <h3 className="text-sm font-bold text-[#0A2259]">My Private AI History</h3>
+          </div>
           {fetching ? <div className="p-4 space-y-2"><Skeleton className="h-14" /></div> : history.length === 0 ? (
-            <EmptyState icon={<BookOpen size={18} />} title="No AI history yet" description="Your personal academic questions and answers stay private here." />
+            <EmptyState icon={<BookOpen size={18} />} title="No AI history yet" description="Your visual study guides and concept labs stay private here." />
           ) : (
             <div className="divide-y divide-slate-100">
               {history.map((h) => (
                 <div key={h.id} className="p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2"><p className="text-xs font-bold text-[#0A2259]">Q: {h.prompt}</p><Badge variant="inactive">{h.mode.toUpperCase()}</Badge></div>
-                  <AiResponseView text={h.answer} />
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[#0A2259]">Q: {h.prompt}</p>
+                    <Badge variant="inactive">{h.mode.toUpperCase()}</Badge>
+                  </div>
+                  <AiResponseView data={h.answer} />
                 </div>
               ))}
             </div>
