@@ -21,9 +21,10 @@ export async function POST(req: NextRequest) {
       const studentSnap = await tx.get(adminDb.doc(`users/${targetUid}`));
       if (!studentSnap.exists) throw new Error('STUDENT_NOT_FOUND');
       const student = studentSnap.data()!;
+      const semId = student.currentSemesterId || 'Y1-S1';
 
-      if (actor.role === 'shareholder' && !actor.assignedBatchIds?.includes(student.batchId)) {
-        throw new Error('FORBIDDEN_BATCH');
+      if (actor.role === 'shareholder' && !actor.assignedSemesterIds?.includes(semId)) {
+        throw new Error('FORBIDDEN_SEMESTER');
       }
 
       const dueId = `${targetUid}_${month}`;
@@ -47,7 +48,7 @@ export async function POST(req: NextRequest) {
           dueId,
           userId: targetUid,
           studentId: student.studentId,
-          batchId: student.batchId,
+          semesterId: semId,
           month,
           expectedAmount: expected,
           paidAmount,
