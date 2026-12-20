@@ -16,7 +16,7 @@ export function Card({
     <div
       className={`bg-white border border-slate-200/90 rounded-2xl shadow-sm transition-all duration-200 ${
         hover
-          ? 'hover:-translate-y-0.5 hover:shadow-md hover:border-sky-400/50 dark:hover:border-emerald-500/40 active:scale-[0.99]'
+          ? 'hover:-translate-y-0.5 hover:shadow-md hover:border-pink-400/60 dark:hover:border-fuchsia-500/50 active:scale-[0.99]'
           : ''
       } ${className}`}
     >
@@ -39,9 +39,9 @@ export function StatCard({
   accent?: 'navy' | 'blue' | 'cyan' | 'danger' | 'success';
 }) {
   const iconStyles = {
-    navy: 'bg-[#0A2259]/8 text-[#0A2259] dark:bg-emerald-500/15 dark:text-emerald-300',
-    blue: 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300',
-    cyan: 'bg-sky-50 text-sky-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+    navy: 'bg-pink-100 text-pink-700 dark:bg-fuchsia-500/15 dark:text-pink-300',
+    blue: 'bg-pink-50 text-pink-600 dark:bg-pink-500/15 dark:text-pink-300',
+    cyan: 'bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-500/15 dark:text-fuchsia-300',
     danger: 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400',
     success: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
   }[accent];
@@ -84,15 +84,15 @@ export function ProgressBar({
       {label && (
         <div className="flex items-center justify-between text-xs">
           <span className="font-medium text-slate-600">{label}</span>
-          <span className="font-bold text-[#0A2259] dark:text-emerald-400 tabular-nums">{pct}%</span>
+          <span className="font-bold text-pink-600 dark:text-pink-300 tabular-nums">{pct}%</span>
         </div>
       )}
       <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden relative">
         <div
-          className="h-full rounded-full transition-all duration-700 ease-out relative overflow-hidden bg-gradient-to-r from-[#0A2259] to-[#0284C7] dark:from-[#064E3B] dark:to-[#10B981]"
+          className="h-full rounded-full transition-all duration-700 ease-out relative overflow-hidden bg-gradient-to-r from-pink-400 to-pink-600 dark:from-pink-600 dark:to-fuchsia-500"
           style={{ width: `${width}%` }}
         >
-          <div className="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-fs-sheen" />
+          <div className="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/35 to-transparent animate-fs-sheen" />
         </div>
       </div>
     </div>
@@ -103,7 +103,7 @@ export function RingGauge({
   percent,
   label,
   sublabel,
-  color = '#0284C7',
+  color = '#EC4899',
 }: {
   percent: number;
   label: string;
@@ -137,10 +137,10 @@ export function RingGauge({
   }, [clamped]);
 
   return (
-    <div className="flex items-center gap-3.5 p-3 rounded-xl bg-slate-50/80 border border-slate-200/70 transition-all duration-200 hover:border-sky-400/40 dark:hover:border-emerald-500/40">
+    <div className="flex items-center gap-3.5 p-3 rounded-xl bg-slate-50/80 border border-slate-200/70 transition-all duration-200 hover:border-pink-400/50 dark:hover:border-fuchsia-500/40">
       <div className="relative h-20 w-20 shrink-0 flex items-center justify-center">
         <svg className="h-20 w-20 -rotate-90" viewBox="0 0 76 76">
-          <circle cx="38" cy="38" r={radius} fill="none" stroke="currentColor" className="text-slate-200 dark:text-slate-800" strokeWidth="7" />
+          <circle cx="38" cy="38" r={radius} fill="none" stroke="currentColor" className="text-pink-100 dark:text-emerald-950" strokeWidth="7" />
           <circle
             cx="38"
             cy="38"
@@ -154,7 +154,7 @@ export function RingGauge({
             className="transition-all duration-1000 ease-out"
           />
         </svg>
-        <span className="absolute text-sm font-bold text-[#0A2259] dark:text-emerald-300 tabular-nums">
+        <span className="absolute text-sm font-bold text-pink-700 dark:text-pink-300 tabular-nums">
           {displayNum}%
         </span>
       </div>
@@ -184,10 +184,10 @@ export function BarMiniChart({
                 style={{ height: `${hPct}%`, animationDelay: `${idx * 75}ms` }}
                 className={`w-full rounded-t-md animate-fs-bar ${
                   b.highlight
-                    ? 'bg-sky-500 dark:bg-emerald-400'
+                    ? 'bg-pink-500 dark:bg-fuchsia-400'
                     : b.value > 0
-                    ? 'bg-[#0A2259] dark:bg-emerald-700'
-                    : 'bg-slate-200 dark:bg-slate-800'
+                    ? 'bg-pink-400 dark:bg-pink-600'
+                    : 'bg-pink-100 dark:bg-emerald-950'
                 }`}
               />
             </div>
@@ -227,23 +227,23 @@ export function TrendAreaChart({
     <div className="space-y-1.5">
       <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-24 overflow-visible">
         <defs>
-          <linearGradient id="fsTrendArea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0284C7" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#0284C7" stopOpacity="0.02" />
+          <linearGradient id="fsPinkArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#EC4899" stopOpacity="0.34" />
+            <stop offset="100%" stopColor="#EC4899" stopOpacity="0.02" />
           </linearGradient>
         </defs>
-        <path d={areaPath} fill="url(#fsTrendArea)" />
+        <path d={areaPath} fill="url(#fsPinkArea)" />
         <path
           d={linePath}
           fill="none"
-          stroke="#0284C7"
+          stroke="#EC4899"
           strokeWidth="2.5"
           strokeLinecap="round"
           strokeLinejoin="round"
           className="animate-fs-draw"
         />
         {coords.map((c, i) => (
-          <circle key={i} cx={c.x} cy={c.y} r="3.5" fill="#0A2259" stroke="#38BDF8" strokeWidth="2" />
+          <circle key={i} cx={c.x} cy={c.y} r="3.5" fill="#DB2777" stroke="#F9A8D4" strokeWidth="2" />
         ))}
       </svg>
       <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 px-1">
@@ -288,7 +288,7 @@ export function CollapsibleSection({
 }
 
 export function Skeleton({ className = 'h-4 w-full' }: { className?: string }) {
-  return <div className={`animate-pulse bg-slate-200/80 dark:bg-slate-800 rounded-xl ${className}`} />;
+  return <div className={`animate-pulse bg-pink-100 dark:bg-emerald-950/70 rounded-xl ${className}`} />;
 }
 
 export function EmptyState({
