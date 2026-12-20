@@ -65,10 +65,24 @@ export async function POST(req: NextRequest) {
 
     const langRule =
       outputLanguage === 'bn'
-        ? 'Write ALL explanations, labels, analogies, and steps clearly in natural academic Bangla.'
+        ? `STRICT BANGLA ONLY RULE: Even if the user asked in English, you MUST write EVERY title, summary, analogy, diagram node, step, takeaway, and examTip in Bengali Unicode script (বাংলা ভাষা). Only mathematical symbols/formulas stay in English.`
         : outputLanguage === 'mix'
-        ? 'BILINGUAL MIX MODE: Keep core academic headings, technical terms, and formulas in English, and write clear conversational Bangla explanations alongside them (e.g., "English definition — সহজ বাংলা ব্যাখ্যা").'
-        : 'Write everything clearly in academic English.';
+        ? `STRICT BILINGUAL MIX RULE (MANDATORY):
+You MUST include BOTH crisp English AND Bengali Unicode script (বাংলা) in EVERY text field!
+Format every explanation like this exact example:
+- title: "Future Value (ভবিষ্যৎ মূল্য)"
+- summary: "English: Future Value is the worth of an asset at a specific future date. | বাংলা: নির্দিষ্ট সুদের হারে আজকের টাকা ভবিষ্যতে বেড়ে কত হবে, সেটাই হলো Future Value।"
+- analogy: "English: Depositing ৳1,000 at 10% interest. | বাংলা: আজ ব্যাংকে ১,০০০ টাকা ১০% সুদে রাখলে ১ বছর পর ১,১০০ টাকা হবে—এটাই এর সহজ উদাহরণ।"
+- steps/nodes/takeaways/examTip: Write the key exam statement in English, followed immediately by "| বাংলা: ..." explaining it clearly in easy Bangla!
+DO NOT skip the বাংলা part in ANY field.`
+        : `Write all content clearly in standard academic English.`;
+
+    const langReminderTag =
+      outputLanguage === 'bn'
+        ? '[Respond strictly in বাংলা script]'
+        : outputLanguage === 'mix'
+        ? '[CRITICAL: Every field MUST contain BOTH English AND বাংলা Unicode explanation!]'
+        : '[Respond in English]';
 
     let systemInstruction = '';
     let userContent = '';
@@ -77,7 +91,7 @@ export async function POST(req: NextRequest) {
       systemInstruction = `
 You are FinSpace Interactive Concept Lab Architect. Do NOT create multiple-choice (MCQ) quizzes.
 Course Context: ${courseTitle}
-Language Rule: ${langRule}
+${langRule}
 
 Create a 3-stage thoughtful, theory & mathematical interactive learning game on the requested topic.
 Return ONLY a valid JSON object matching this EXACT schema (no markdown fences, no extra text):
@@ -110,15 +124,15 @@ Return ONLY a valid JSON object matching this EXACT schema (no markdown fences, 
     "idealExplanation": "Complete model answer / calculation"
   }
 }
-IMPORTANT for stage2_simulator.formula: Use ONLY variable keys defined in variables[], numbers, and basic math operators + - * / ^ and parentheses (). For purely qualitative topics, design a meaningful scoring/impact index model (e.g., 0 to 100 score). Always ensure targetMin..targetMax is achievable with the slider ranges!
+IMPORTANT for stage2_simulator.formula: Use ONLY variable keys defined in variables[], numbers, and basic math operators + - * / ^ and parentheses (). Ensure targetMin..targetMax is achievable with the slider ranges!
 `.trim();
       userContent = teacherContext
-        ? `CONTEXT:\n${teacherContext}\n\nBuild an Interactive Concept Lab Game for: ${prompt}`
-        : `Build an Interactive Concept Lab Game for: ${prompt}`;
+        ? `${langReminderTag}\nCONTEXT:\n${teacherContext}\n\nBuild an Interactive Concept Lab Game for: ${prompt}`
+        : `${langReminderTag}\nBuild an Interactive Concept Lab Game for: ${prompt}`;
     } else if (mode === 'evaluate_case') {
       systemInstruction = `
 You are FinSpace Academic Mentor evaluating a student's open-ended solution (NO MCQ).
-Language Rule: ${langRule}
+${langRule}
 Return ONLY valid JSON:
 {
   "scoreOutOf10": 8,
@@ -127,13 +141,13 @@ Return ONLY valid JSON:
   "modelTakeaway": "Concise ideal logic or calculation"
 }
 `.trim();
-      userContent = `PROBLEM:\n${casePrompt}\n\nSTUDENT'S SOLUTION:\n${userSolution}`;
+      userContent = `${langReminderTag}\nPROBLEM:\n${casePrompt}\n\nSTUDENT'S SOLUTION:\n${userSolution}`;
     } else {
       systemInstruction = `
 You are FinSpace Visual Academic Architect. Never reply with plain unstructured walls of text.
 Course Context: ${courseTitle}
 Task Mode: ${mode ?? 'ask'}
-Language Rule: ${langRule}
+${langRule}
 
 Return ONLY a valid JSON object matching this EXACT schema (no markdown fences):
 {
@@ -165,8 +179,8 @@ Return ONLY a valid JSON object matching this EXACT schema (no markdown fences):
 Note: Prioritize Teacher-Uploaded Material Context when provided. Never invent fake file names or page numbers.
 `.trim();
       userContent = teacherContext
-        ? `TEACHER-UPLOADED MATERIAL:\n${teacherContext}\n\nSTUDENT REQUEST:\n${prompt}`
-        : `STUDENT REQUEST:\n${prompt}`;
+        ? `${langReminderTag}\nTEACHER-UPLOADED MATERIAL:\n${teacherContext}\n\nSTUDENT REQUEST:\n${prompt}`
+        : `${langReminderTag}\nSTUDENT REQUEST:\n${prompt}`;
     }
 
     let rawText = '';
@@ -197,7 +211,10 @@ Note: Prioritize Teacher-Uploaded Material Context when provided. Never invent f
         courseId: courseId ?? null,
         mode: 'game_lab',
         prompt: prompt.trim(),
-        answer: JSON.stringify({ title: `Concept Lab: ${prompt.trim()}`, summary: 'Interactive 3-Stage Concept Simulation & Case Challenge completed.' }),
+        answer: JSON.stringify({
+          title: `Concept Lab: ${prompt.trim()}`,
+          summary: 'Interactive 3-Stage Concept Simulation & Case Challenge completed.',
+        }),
         sourcesUsed: availableSources,
         createdAt: FieldValue.serverTimestamp(),
       });
@@ -209,7 +226,6 @@ Note: Prioritize Teacher-Uploaded Material Context when provided. Never invent f
       return NextResponse.json({ evaluation });
     }
 
-    // Structured Study Response (validate JSON; fall back cleanly if needed)
     let structuredPayload: unknown = null;
     try {
       structuredPayload = extractJson(rawText);
