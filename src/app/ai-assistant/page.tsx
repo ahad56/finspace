@@ -1,221 +1,254 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { addDoc, collection, getDocs, query, serverTimestamp, where } from 'firebase/firestore';
-import { Award, CalendarClock, MapPin } from 'lucide-react';
+import { collection, getDocs, query, where } from 'firebase/firestore';
+import { Bot, Send, Sparkles, BookOpen, History } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
+import { AiResponseView } from '@/components/modules/AiResponseView';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/lib/firebase-client';
-import { YEAR_SEMESTER_OPTIONS } from '@/lib/academic-options';
 
-interface ExamItem {
+interface CourseOpt {
   id: string;
-  examType: string;
-  courseCode: string;
-  courseTitle: string;
-  date: string;
-  time: string;
-  seatPlan: string;
-  syllabus: string;
+  code: string;
+  title: string;
 }
 
-export default function ExamsPage() {
+interface MaterialOpt {
+  id: string;
+  title: string;
+  courseId: string;
+}
+
+interface AiHistoryItem {
+  id: string;
+  prompt: string;
+  answer: string;
+  mode: string;
+  sourcesUsed?: string[];
+  createdAt?: { seconds: number };
+}
+
+export default function AiAssistantPage() {
   const { firebaseUser, profile, loading } = useAuth();
   const router = useRouter();
-  const [exams, setExams] = useState<ExamItem[]>([]);
+  const [courses, setCourses] = useState<CourseOpt[]>([]);
+  const [materials, setMaterials] = useState<MaterialOpt[]>([]);
+  const [history, setHistory] = useState<AiHistoryItem[]>([]);
   const [fetching, setFetching] = useState(true);
 
-  const [examType, setExamType] = useState('Midterm');
-  const [semesterId, setSemesterId] = useState(YEAR_SEMESTER_OPTIONS[0].id);
-  const [courseCode, setCourseCode] = useState('FIN-101');
-  const [courseTitle, setCourseTitle] = useState('');
-  const [date, setDate] = useState('');
-  const [time, setTime] = useState('10:00 AM');
-  const [seatPlan, setSeatPlan] = useState('');
-  const [syllabus, setSyllabus] = useState('');
-
-  const isAdmin = profile?.role === 'super_admin';
-
-  const load = useCallback(async () => {
-    if (!profile?.currentSemesterId) return;
-    setFetching(true);
-    try {
-      const snap = await getDocs(
-        query(collection(db, 'exams'), where('semesterId', '==', profile.currentSemesterId))
-      );
-      const list = snap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<ExamItem, 'id'>),
-      }));
-      list.sort((a, b) => a.date.localeCompare(b.date));
-      setExams(list);
-    } finally {
-      setFetching(false);
-    }
-  }, [profile]);
+  const [courseId, setCourseId] = useState('');
+  const [materialId, setMaterialId] = useState('');
+  const [mode, setMode] = useState('ask');
+  const [lang, setLang] = useState<'en' | 'bn'>('en');
+  const [prompt, setPrompt] = useState('');
+  const [answer, setAnswer] = useState('');
+  const [sources, setSources] = useState<string[]>([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!loading && !firebaseUser) router.replace('/login');
-    if (profile?.status === 'active') {
-      if (profile.currentSemesterId && profile.currentSemesterId !== 'ADMIN') {
-        setSemesterId(profile.currentSemesterId);
+  }, [loading, firebaseUser, router]);
+
+  useEffect(() => {
+    if (!firebaseUser || !profile?.currentSemesterId || profile.status !== 'active') return;
+    (async () => {
+      setFetching(true);
+      try {
+        const sem = profile.currentSemesterId;
+        const [cSnap, mSnap, hSnap] = await Promise.allSettled([
+          getDocs(query(collection(db, 'courses'), where('semesterId', '==', sem))),
+          getDocs(query(collection(db, 'materials'), where('semesterId', '==', sem))),
+          getDocs(query(collection(db, 'ai_history'), where('userId', '==', firebaseUser.uid))),
+        ]);
+        if (cSnap.status === 'fulfilled') {
+          setCourses(cSnap.value.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CourseOpt, 'id'>) })));
+        }
+        if (mSnap.status === 'fulfilled') {
+          setMaterials(mSnap.value.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MaterialOpt, 'id'>) })));
+        }
+        if (hSnap.status === 'fulfilled') {
+          const list = hSnap.value.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AiHistoryItem, 'id'>) }));
+          list.sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
+          setHistory(list.slice(0, 10));
+        }
+      } finally {
+        setFetching(false);
       }
-      load();
-    }
-  }, [loading, firebaseUser, profile, router, load]);
+    })();
+  }, [firebaseUser, profile]);
 
-  const addExam = async (e: React.FormEvent) => {
+  const askAi = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profile) return;
-    await addDoc(collection(db, 'exams'), {
-      examType,
-      semesterId,
-      courseCode: courseCode.trim().toUpperCase(),
-      courseTitle: courseTitle.trim(),
-      date,
-      time,
-      seatPlan: seatPlan.trim(),
-      syllabus: syllabus.trim(),
-      createdAt: serverTimestamp(),
-    });
-    setCourseTitle('');
-    setSyllabus('');
-    await load();
-  };
-
-  const getCountdown = (examDate: string) => {
-    const diff = Math.ceil((new Date(examDate).getTime() - Date.now()) / 86400_000);
-    if (diff < 0) return 'Completed';
-    if (diff === 0) return 'Today';
-    return `${diff}d left`;
+    if (!firebaseUser || !prompt.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/ai/study', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ prompt, courseId, materialId, mode, outputLanguage: lang }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'AI request failed');
+      setAnswer(data.answer);
+      setSources(data.sourcesUsed ?? []);
+      setHistory((prev) => [
+        { id: Date.now().toString(), prompt, answer: data.answer, mode, sourcesUsed: data.sourcesUsed },
+        ...prev,
+      ]);
+      setPrompt('');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Something went wrong');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <AppShell title="Examinations">
+    <AppShell title="FinSpace AI Study">
       <div className="space-y-5">
-        {isAdmin && (
-          <Card className="p-4 sm:p-5 space-y-3">
-            <h2 className="text-sm font-bold text-[#0A2259]">Publish Examination Schedule</h2>
-            <form onSubmit={addExam} className="space-y-3">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <select
-                  value={semesterId}
-                  onChange={(e) => setSemesterId(e.target.value)}
-                  className="col-span-2 sm:col-span-4 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                >
-                  {YEAR_SEMESTER_OPTIONS.map((y) => (
-                    <option key={y.id} value={y.id}>{y.label}</option>
+        <Card className="overflow-hidden">
+          <div className="bg-[#0A2259] px-5 py-3.5 text-white flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="p-1.5 rounded-lg bg-white/10">
+                <Bot size={18} className="text-[#00A8E8]" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold">FinSpace AI Study Assistant</h2>
+                <p className="text-[11px] text-slate-300">Structured step-by-step academic answers</p>
+              </div>
+            </div>
+            <Badge variant="active">EN / বাংলা</Badge>
+          </div>
+
+          <form onSubmit={askAi} className="p-4 sm:p-5 space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <select
+                value={courseId}
+                onChange={(e) => setCourseId(e.target.value)}
+                className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+              >
+                <option value="">All Courses (General)</option>
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>{c.code} — {c.title}</option>
+                ))}
+              </select>
+
+              <select
+                value={materialId}
+                onChange={(e) => setMaterialId(e.target.value)}
+                className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+              >
+                <option value="">No Specific Material</option>
+                {materials
+                  .filter((m) => !courseId || m.courseId === courseId)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>{m.title}</option>
                   ))}
-                </select>
-                <select
-                  value={examType}
-                  onChange={(e) => setExamType(e.target.value)}
-                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                >
-                  <option>Midterm</option>
-                  <option>Final</option>
-                  <option>Class Test</option>
-                  <option>Quiz</option>
-                  <option>Practical</option>
-                </select>
-                <input
-                  required
-                  placeholder="Course Code"
-                  value={courseCode}
-                  onChange={(e) => setCourseCode(e.target.value)}
-                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-                <input
-                  required
-                  placeholder="Course Title"
-                  value={courseTitle}
-                  onChange={(e) => setCourseTitle(e.target.value)}
-                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-                <input
-                  required
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
+              </select>
+
+              <select
+                value={mode}
+                onChange={(e) => setMode(e.target.value)}
+                className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+              >
+                <option value="ask">Ask Academic Question</option>
+                <option value="explain">Step-by-Step Explanation</option>
+                <option value="exam_answer">Exam-Ready Answer</option>
+                <option value="short_notes">Short Notes</option>
+                <option value="mcq">Generate Practice MCQs</option>
+                <option value="summarize">Summarize Material</option>
+              </select>
+
+              <select
+                value={lang}
+                onChange={(e) => setLang(e.target.value as 'en' | 'bn')}
+                className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+              >
+                <option value="en">Output: English</option>
+                <option value="bn">Output: বাংলা (Bangla)</option>
+              </select>
+            </div>
+
+            <textarea
+              rows={3}
+              required
+              placeholder="Ask a question, paste a numerical problem, or request a summary..."
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl"
+            />
+
+            {error && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                {error}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input
-                  required
-                  placeholder="Time (e.g. 10:00 AM)"
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-                <input
-                  required
-                  placeholder="Seat Plan / Hall"
-                  value={seatPlan}
-                  onChange={(e) => setSeatPlan(e.target.value)}
-                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-              <input
-                placeholder="Syllabus topics..."
-                value={syllabus}
-                onChange={(e) => setSyllabus(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-              />
-              <button className="px-4 py-2 rounded-xl bg-[#0A2259] text-white text-xs font-semibold">
-                Save Exam Entry
-              </button>
-            </form>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold disabled:opacity-60"
+            >
+              <Send size={14} /> {busy ? 'Generating Structured Answer...' : 'Ask FinSpace AI'}
+            </button>
+          </form>
+        </Card>
+
+        {busy && (
+          <Card className="p-5 space-y-3">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-14 w-full" />
           </Card>
         )}
 
-        {fetching ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Skeleton className="h-32" />
-            <Skeleton className="h-32" />
-          </div>
-        ) : exams.length === 0 ? (
-          <Card>
-            <EmptyState
-              icon={<Award size={20} />}
-              title="No exams scheduled"
-              description="Schedules for your Year & Semester will appear here."
-            />
+        {answer && !busy && (
+          <Card className="p-4 sm:p-5 space-y-3 border-sky-200/80">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A2259]">
+                <Sparkles size={14} className="text-[#00A8E8]" /> FinSpace AI Response
+              </span>
+              <Badge variant={sources.length > 0 ? 'paid' : 'waived'}>
+                {sources.length > 0 ? `Sources: ${sources.join(', ')}` : 'General Knowledge'}
+              </Badge>
+            </div>
+            <AiResponseView text={answer} />
           </Card>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {exams.map((ex) => (
-              <Card key={ex.id} hover className="p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="waived">{ex.examType.toUpperCase()}</Badge>
-                    <span className="text-xs font-bold text-[#0A2259]">{ex.courseCode}</span>
-                  </div>
-                  <Badge variant={getCountdown(ex.date) === 'Completed' ? 'completed' : 'pending'}>
-                    {getCountdown(ex.date)}
-                  </Badge>
-                </div>
-                <h3 className="text-sm font-bold text-slate-900">{ex.courseTitle}</h3>
-                <div className="text-xs text-slate-600 space-y-1">
-                  <p className="inline-flex items-center gap-1.5 mr-3">
-                    <CalendarClock size={13} className="text-[#0B5ED7]" /> {ex.date} • {ex.time}
-                  </p>
-                  <p className="inline-flex items-center gap-1.5">
-                    <MapPin size={13} className="text-[#0A2259]" /> Seat: {ex.seatPlan}
-                  </p>
-                </div>
-                {ex.syllabus && (
-                  <p className="text-[11px] text-slate-500 pt-2 border-t border-slate-100">
-                    <strong>Syllabus:</strong> {ex.syllabus}
-                  </p>
-                )}
-              </Card>
-            ))}
-          </div>
         )}
+
+        <Card className="overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
+            <History size={15} className="text-[#0A2259]" />
+            <h3 className="text-sm font-bold text-[#0A2259]">My Private AI History</h3>
+          </div>
+          {fetching ? (
+            <div className="p-4 space-y-2"><Skeleton className="h-14" /></div>
+          ) : history.length === 0 ? (
+            <EmptyState
+              icon={<BookOpen size={18} />}
+              title="No AI history yet"
+              description="Your personal academic questions and answers stay private here."
+            />
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {history.map((h) => (
+                <div key={h.id} className="p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[#0A2259]">Q: {h.prompt}</p>
+                    <Badge variant="inactive">{h.mode.toUpperCase()}</Badge>
+                  </div>
+                  <AiResponseView text={h.answer} />
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
       </div>
     </AppShell>
   );
