@@ -5,7 +5,7 @@ import { requireActor } from '@/lib/auth-guard';
 
 export const dynamic = 'force-dynamic';
 
-const ALLOWED_COLLECTIONS = ['universities', 'departments', 'batches', 'semesters', 'courses'] as const;
+const ALLOWED_COLLECTIONS = ['universities', 'departments', 'semesters', 'courses'] as const;
 type AcademicCol = (typeof ALLOWED_COLLECTIONS)[number];
 
 export async function GET(req: NextRequest) {
@@ -13,10 +13,9 @@ export async function GET(req: NextRequest) {
     await requireActor(req);
     const adminDb = getAdminDb();
 
-    const [univs, depts, batches, semesters, courses] = await Promise.all([
+    const [univs, depts, semesters, courses] = await Promise.all([
       adminDb.collection('universities').limit(50).get(),
       adminDb.collection('departments').limit(100).get(),
-      adminDb.collection('batches').limit(100).get(),
       adminDb.collection('semesters').limit(100).get(),
       adminDb.collection('courses').limit(250).get(),
     ]);
@@ -24,7 +23,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       universities: univs.docs.map((d) => ({ id: d.id, ...d.data() })),
       departments: depts.docs.map((d) => ({ id: d.id, ...d.data() })),
-      batches: batches.docs.map((d) => ({ id: d.id, ...d.data() })),
       semesters: semesters.docs.map((d) => ({ id: d.id, ...d.data() })),
       courses: courses.docs.map((d) => ({ id: d.id, ...d.data() })),
     });
