@@ -35,7 +35,11 @@ function parseStudyPayload(input: string | StructuredStudyData): StructuredStudy
   if (typeof input === 'object' && input !== null) return input;
   try {
     const parsed = JSON.parse(input);
-    if (parsed && typeof parsed === 'object' && ('summary' in parsed || 'steps' in parsed || 'title' in parsed)) {
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      ('summary' in parsed || 'steps' in parsed || 'title' in parsed)
+    ) {
       return parsed as StructuredStudyData;
     }
   } catch {
@@ -44,13 +48,19 @@ function parseStudyPayload(input: string | StructuredStudyData): StructuredStudy
   return null;
 }
 
-export function AiResponseView({ data }: { data: string | StructuredStudyData }) {
+export function AiResponseView({
+  data,
+  isEli10 = false,
+}: {
+  data: string | StructuredStudyData;
+  isEli10?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   const structured = parseStudyPayload(data);
 
   const handleCopy = async () => {
     const textToCopy = structured
-      ? `${structured.title ?? ''}\n\n${structured.summary ?? ''}\n\n${
+      ? `${structured.title ?? ''}\n\n${structured.analogy ?? ''}\n\n${structured.summary ?? ''}\n\n${
           structured.steps?.map((s, i) => `${i + 1}. ${s.heading}: ${s.detail}`).join('\n') ?? ''
         }`
       : String(data);
@@ -61,79 +71,92 @@ export function AiResponseView({ data }: { data: string | StructuredStudyData })
 
   if (!structured) {
     return (
-      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">
+      <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 text-[15px] sm:text-base text-slate-800 whitespace-pre-wrap leading-[1.75]">
         {String(data)}
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Header + Copy */}
-      <div className="flex items-start justify-between gap-2 animate-fs-in">
-        <div className="flex items-center gap-2">
-          <span className="p-1.5 rounded-lg bg-violet-100 text-[#6D4AFF] dark:bg-violet-500/15 dark:text-violet-300">
-            <BookOpen size={15} />
+      <div className="flex items-start justify-between gap-3 animate-fs-in">
+        <div className="flex items-center gap-2.5">
+          <span className="p-2 rounded-xl bg-violet-100 text-[#6D4AFF] dark:bg-violet-500/15 dark:text-violet-300 shrink-0">
+            <BookOpen size={18} />
           </span>
-          <h3 className="text-sm sm:text-base font-bold text-[#0A2259]">
+          <h3 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0A2259] leading-snug">
             {structured.title || 'Visual Concept Guide'}
           </h3>
         </div>
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 shrink-0 hover:bg-slate-100"
         >
-          {copied ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+          {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
 
-      {/* 1. Core Summary Box */}
-      {structured.summary && (
-        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/90 text-xs sm:text-sm text-slate-800 leading-relaxed animate-fs-stagger-1">
-          {structured.summary}
-        </div>
-      )}
-
-      {/* 2. Real-Life Analogy Box */}
-      {structured.analogy && (
-        <div className="p-3.5 rounded-2xl bg-violet-50/70 dark:bg-violet-500/10 border border-violet-200/80 dark:border-violet-500/30 flex items-start gap-2.5 animate-fs-stagger-1">
-          <Sparkles size={16} className="text-[#6D4AFF] shrink-0 mt-0.5" />
-          <div className="text-xs sm:text-[13px] text-slate-800 leading-relaxed">
-            <span className="font-bold text-[#6D4AFF] dark:text-violet-300 block mb-0.5">
-              Real-World Analogy (সহজ উদাহরণ)
+      {/* In ELI10 mode, show Story/Example FIRST before Summary! */}
+      {isEli10 && structured.analogy && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-violet-50/80 dark:bg-violet-500/10 border-l-4 border-[#6D4AFF] flex items-start gap-3 animate-fs-stagger-1">
+          <Sparkles size={19} className="text-[#6D4AFF] shrink-0 mt-0.5" />
+          <div className="text-[15px] sm:text-base text-slate-800 leading-[1.75]">
+            <span className="font-bold text-[#6D4AFF] dark:text-violet-300 block mb-1 text-sm uppercase tracking-wide">
+              🎈 Start With a Simple Example (সহজ উদাহরণ দিয়ে শুরু)
             </span>
             {structured.analogy}
           </div>
         </div>
       )}
 
-      {/* 3. Visual Diagram / Flowchart Box */}
+      {/* Core Summary Box */}
+      {structured.summary && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/90 text-[15px] sm:text-base text-slate-800 leading-[1.75] animate-fs-stagger-1">
+          {structured.summary}
+        </div>
+      )}
+
+      {/* Analogy Box in standard mode */}
+      {!isEli10 && structured.analogy && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-violet-50/70 dark:bg-violet-500/10 border border-violet-200/80 dark:border-violet-500/30 flex items-start gap-3 animate-fs-stagger-1">
+          <Sparkles size={18} className="text-[#6D4AFF] shrink-0 mt-1" />
+          <div className="text-[15px] sm:text-base text-slate-800 leading-[1.75]">
+            <span className="font-bold text-[#6D4AFF] dark:text-violet-300 block mb-1 text-xs uppercase tracking-wider">
+              Real-World Example (সহজ উদাহরণ)
+            </span>
+            {structured.analogy}
+          </div>
+        </div>
+      )}
+
+      {/* Visual Diagram / Flowchart Box */}
       {structured.diagram?.nodes && structured.diagram.nodes.length > 0 && (
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/90 space-y-3 animate-fs-stagger-2">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#6D4AFF] dark:text-violet-300">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 space-y-3.5 animate-fs-stagger-2">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#6D4AFF] dark:text-violet-300">
             {structured.diagram.title || 'Visual Concept Diagram'}
           </p>
-          <div className="flex flex-col md:flex-row md:items-stretch gap-2">
+          <div className="flex flex-col md:flex-row md:items-stretch gap-2.5">
             {structured.diagram.nodes.map((node, idx) => (
               <React.Fragment key={idx}>
                 <div
                   style={{ animationDelay: `${idx * 80}ms` }}
-                  className="flex-1 p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col justify-between animate-fs-in"
+                  className="flex-1 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col justify-between animate-fs-in"
                 >
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="h-5 w-5 rounded-full bg-[#6D4AFF] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <span className="h-6 w-6 rounded-full bg-[#6D4AFF] text-white text-xs font-bold flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>
-                    <span className="text-xs font-bold text-slate-900">{node.label}</span>
+                    <span className="text-sm font-bold text-slate-900">{node.label}</span>
                   </div>
-                  <p className="text-[11px] text-slate-600 leading-snug">{node.detail}</p>
+                  <p className="text-[13px] sm:text-sm text-slate-700 leading-relaxed">{node.detail}</p>
                 </div>
                 {idx < (structured.diagram?.nodes?.length ?? 0) - 1 && (
                   <div className="flex items-center justify-center text-[#6D4AFF] shrink-0 py-0.5">
-                    <ArrowDown size={15} className="md:hidden" />
-                    <ArrowRight size={16} className="hidden md:block" />
+                    <ArrowDown size={17} className="md:hidden" />
+                    <ArrowRight size={18} className="hidden md:block" />
                   </div>
                 )}
               </React.Fragment>
@@ -142,21 +165,21 @@ export function AiResponseView({ data }: { data: string | StructuredStudyData })
         </div>
       )}
 
-      {/* 4. Formula & Variable Legend Box */}
+      {/* Formula & Variable Legend Box */}
       {structured.formula?.expression && (
-        <div className="p-4 rounded-2xl bg-[#0A2259] text-white space-y-3 animate-fs-stagger-2">
-          <div className="flex items-center gap-2 text-xs font-bold text-violet-200">
-            <Sigma size={15} /> Mathematical Formula
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#0A2259] text-white space-y-3.5 animate-fs-stagger-2">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-violet-200">
+            <Sigma size={16} /> Formula &amp; Meaning
           </div>
-          <div className="p-3 rounded-xl bg-black/25 border border-white/15 font-mono text-sm sm:text-base font-bold text-center tracking-wide">
+          <div className="p-3.5 rounded-xl bg-black/25 border border-white/15 font-mono text-base sm:text-lg font-bold text-center tracking-wide">
             {structured.formula.expression}
           </div>
           {structured.formula.variables && structured.formula.variables.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
               {structured.formula.variables.map((v, i) => (
-                <div key={i} className="px-2.5 py-1.5 rounded-lg bg-white/10 text-xs flex items-center gap-2">
+                <div key={i} className="px-3 py-2 rounded-xl bg-white/10 text-sm flex items-center gap-2">
                   <span className="font-mono font-bold text-amber-300 shrink-0">{v.symbol}</span>
-                  <span className="text-white/85">= {v.meaning}</span>
+                  <span className="text-white/90">= {v.meaning}</span>
                 </div>
               ))}
             </div>
@@ -164,29 +187,29 @@ export function AiResponseView({ data }: { data: string | StructuredStudyData })
         </div>
       )}
 
-      {/* 5. Step-by-Step Worked Cards */}
+      {/* Step-by-Step Worked Cards */}
       {structured.steps && structured.steps.length > 0 && (
-        <div className="space-y-2.5 animate-fs-stagger-3">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Step-by-Step Breakdown
+        <div className="space-y-3 animate-fs-stagger-3">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Step-by-Step Explanation
           </p>
           {structured.steps.map((step, i) => (
             <div
               key={i}
               style={{ animationDelay: `${i * 70}ms` }}
-              className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5 animate-fs-in"
+              className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 animate-fs-in"
             >
-              <div className="flex items-center gap-2.5">
-                <span className="h-6 w-6 rounded-full bg-[#6D4AFF] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-3">
+                <span className="h-7 w-7 rounded-full bg-[#6D4AFF] text-white text-xs font-bold flex items-center justify-center shrink-0">
                   {i + 1}
                 </span>
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900">{step.heading}</h4>
+                <h4 className="text-sm sm:text-base font-bold text-slate-900">{step.heading}</h4>
               </div>
-              <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed pl-8">
+              <p className="text-[15px] sm:text-base text-slate-800 leading-[1.75] pl-10">
                 {step.detail}
               </p>
               {step.example && (
-                <div className="ml-8 p-2.5 rounded-lg bg-white border border-slate-200/70 text-[11px] font-mono text-[#6D4AFF] dark:text-violet-300">
+                <div className="ml-10 p-3 rounded-xl bg-white border border-slate-200/80 text-xs sm:text-sm font-mono text-[#6D4AFF] dark:text-violet-300 leading-relaxed">
                   {step.example}
                 </div>
               )}
@@ -195,18 +218,18 @@ export function AiResponseView({ data }: { data: string | StructuredStudyData })
         </div>
       )}
 
-      {/* 6. Key Takeaways & Exam Tip */}
+      {/* Key Takeaways & Exam Tip */}
       {(structured.takeaways?.length || structured.examTip) && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fs-stagger-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 animate-fs-stagger-4">
           {structured.takeaways && structured.takeaways.length > 0 && (
-            <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/30 space-y-1.5">
-              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-                <CheckCircle2 size={14} /> Key Takeaways
+            <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/30 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                <CheckCircle2 size={15} /> Key Takeaways
               </p>
-              <ul className="space-y-1 text-xs text-slate-700">
+              <ul className="space-y-1.5 text-sm text-slate-800 leading-relaxed">
                 {structured.takeaways.map((t, idx) => (
-                  <li key={idx} className="flex items-start gap-1.5">
-                    <span className="text-emerald-500 mt-0.5">•</span>
+                  <li key={idx} className="flex items-start gap-2">
+                    <span className="text-emerald-500 font-bold mt-0.5">•</span>
                     <span>{t}</span>
                   </li>
                 ))}
@@ -215,11 +238,11 @@ export function AiResponseView({ data }: { data: string | StructuredStudyData })
           )}
 
           {structured.examTip && (
-            <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/30 space-y-1.5">
-              <p className="text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
-                <Lightbulb size={14} /> Exam Tip
+            <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/30 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                <Lightbulb size={15} /> Exam Tip
               </p>
-              <p className="text-xs text-slate-700 leading-relaxed">{structured.examTip}</p>
+              <p className="text-sm text-slate-800 leading-relaxed">{structured.examTip}</p>
             </div>
           )}
         </div>
