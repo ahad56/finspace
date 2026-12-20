@@ -1,11 +1,16 @@
 import type { Metadata } from 'next';
-import { Inter, Hind_Siliguri } from 'next/font/google';
+import { Plus_Jakarta_Sans, Hind_Siliguri } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { LanguageProvider } from '@/context/LanguageContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-inter',
+});
+
 const bangla = Hind_Siliguri({
   subsets: ['bengali', 'latin'],
   weight: ['400', '500', '600', '700'],
@@ -25,7 +30,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${bangla.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${jakarta.variable} ${bangla.variable}`} suppressHydrationWarning>
       <body>
         <ThemeProvider>
           <AuthProvider>
