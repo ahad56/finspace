@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
     let users = snap.docs.map((d) => d.data());
 
     if (actor.role === 'shareholder') {
-      users = users.filter((u) => actor.assignedBatchIds?.includes(u.batchId));
+      users = users.filter((u) => actor.assignedSemesterIds?.includes(u.currentSemesterId));
     }
 
     return NextResponse.json({ users });
@@ -45,8 +45,7 @@ export async function PATCH(req: NextRequest) {
       status,
       role,
       permissions,
-      assignedBatchIds,
-      batchId,
+      assignedSemesterIds,
       departmentId,
       currentSemesterId,
     } = await req.json();
@@ -67,8 +66,9 @@ export async function PATCH(req: NextRequest) {
     const nextStatus = status ?? current.status;
     const nextRole = role ?? current.role;
     const nextPerms = Array.isArray(permissions) ? permissions : current.permissions ?? [];
-    const nextBatches = Array.isArray(assignedBatchIds) ? assignedBatchIds : current.assignedBatchIds ?? [];
-    const nextBatchId = batchId ?? current.batchId;
+    const nextSemList = Array.isArray(assignedSemesterIds)
+      ? assignedSemesterIds
+      : current.assignedSemesterIds ?? [];
     const nextDeptId = departmentId ?? current.departmentId;
     const nextSemId = currentSemesterId ?? current.currentSemesterId;
 
@@ -76,8 +76,7 @@ export async function PATCH(req: NextRequest) {
       status: nextStatus,
       role: nextRole,
       permissions: nextPerms,
-      assignedBatchIds: nextBatches,
-      batchId: nextBatchId,
+      assignedSemesterIds: nextSemList,
       departmentId: nextDeptId,
       currentSemesterId: nextSemId,
       updatedAt: FieldValue.serverTimestamp(),
@@ -86,10 +85,10 @@ export async function PATCH(req: NextRequest) {
     await adminAuth.setCustomUserClaims(targetUid, {
       role: nextRole,
       status: nextStatus,
-      batchId: nextBatchId,
+      currentSemesterId: nextSemId,
       departmentId: nextDeptId,
       permissions: nextPerms,
-      assignedBatchIds: nextBatches,
+      assignedSemesterIds: nextSemList,
     });
 
     await adminDb.collection('audit_logs').add({
@@ -98,8 +97,8 @@ export async function PATCH(req: NextRequest) {
       action: 'USER_ACCOUNT_UPDATED',
       targetCollection: 'users',
       targetId: targetUid,
-      before: { status: current.status, role: current.role, batchId: current.batchId },
-      after: { status: nextStatus, role: nextRole, batchId: nextBatchId },
+      before: { status: current.status, role: current.role, currentSemesterId: current.currentSemesterId },
+      after: { status: nextStatus, role: nextRole, currentSemesterId: nextSemId },
       createdAt: FieldValue.serverTimestamp(),
     });
 
