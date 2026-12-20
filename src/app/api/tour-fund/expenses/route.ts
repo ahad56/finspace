@@ -8,21 +8,21 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
   try {
     const actor = await requireActor(req, 'tour_fund.record_expense');
-    const { batchId, amount, date, category, description } = await req.json();
+    const { semesterId, amount, date, category, description } = await req.json();
 
     const parsedAmount = Number(amount);
-    if (!batchId || !Number.isFinite(parsedAmount) || parsedAmount <= 0 || !description?.trim()) {
-      return NextResponse.json({ error: 'Batch, positive amount, and description are required.' }, { status: 400 });
+    if (!semesterId || !Number.isFinite(parsedAmount) || parsedAmount <= 0 || !description?.trim()) {
+      return NextResponse.json({ error: 'Year/Semester, positive amount, and description are required.' }, { status: 400 });
     }
 
-    if (actor.role === 'shareholder' && !actor.assignedBatchIds?.includes(batchId)) {
-      return NextResponse.json({ error: 'Forbidden batch.' }, { status: 403 });
+    if (actor.role === 'shareholder' && !actor.assignedSemesterIds?.includes(semesterId)) {
+      return NextResponse.json({ error: 'Forbidden semester.' }, { status: 403 });
     }
 
     const adminDb = getAdminDb();
 
     const res = await adminDb.runTransaction(async (tx) => {
-      const summaryRef = adminDb.doc(`tour_fund_summary/${batchId}`);
+      const summaryRef = adminDb.doc(`tour_fund_summary/${semesterId}`);
       const summarySnap = await tx.get(summaryRef);
       const totalContrib = summarySnap.exists ? summarySnap.data()!.totalContributions : 0;
       const prevExpenses = summarySnap.exists ? summarySnap.data()!.totalExpenses : 0;
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
       const expRef = adminDb.collection('tour_expenses').doc();
       tx.set(expRef, {
         expenseId: expRef.id,
-        batchId,
+        semesterId,
         amount: parsedAmount,
         date: date || new Date().toISOString().slice(0, 10),
         category: category?.trim() || 'General',
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
       tx.set(
         summaryRef,
         {
-          batchId,
+          semesterId,
           totalContributions: totalContrib,
           totalExpenses: nextExpenses,
           availableBalance: totalContrib - nextExpenses,
