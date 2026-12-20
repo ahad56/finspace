@@ -7,7 +7,7 @@ import { collection, query, where, getDocs } from 'firebase/firestore';
 import {
   Wallet, BookOpen, Bot, Calendar, FileText, Sparkles, AlertCircle,
   Megaphone, ClipboardList, Award, Calculator, ClipboardCheck,
-  NotebookPen, HelpCircle, TrendingUp, ArrowRight,
+  NotebookPen, HelpCircle, TrendingUp, ArrowRight, MessageCircle,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
@@ -128,7 +128,7 @@ export default function DashboardPage() {
     return (
       <AppShell title="Account Status">
         <Card className="p-6 max-w-lg mx-auto text-center space-y-3">
-          <div className="h-11 w-11 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto"><AlertCircle size={22} /></div>
+          <div className="h-11 w-11 rounded-full bg-pink-50 text-pink-600 flex items-center justify-center mx-auto"><AlertCircle size={22} /></div>
           <Badge variant="pending">{profile.status.toUpperCase()}</Badge>
           <h2 className="text-lg font-bold text-[#0A2259]">Welcome, {profile.fullName}</h2>
           <p className="text-xs text-slate-600">Your FinSpace account (ID: <strong>{profile.studentId}</strong>) is awaiting Super Admin approval.</p>
@@ -148,15 +148,16 @@ export default function DashboardPage() {
   }));
 
   const ESSENTIAL_TOOLS = [
-    { href: '/courses', title: 'Courses', meta: `${courseCount} courses`, icon: <BookOpen size={19} />, color: 'bg-[#0A2259]/8 text-[#0A2259] dark:bg-emerald-500/15 dark:text-emerald-300', badge: profile.currentSemesterId },
-    { href: '/materials', title: 'Study Materials', meta: `${materialCount} notes & files`, icon: <FileText size={19} />, color: 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300', badge: 'Library' },
-    { href: '/routine', title: 'Class Routine', meta: `${todayClasses.length} classes today`, icon: <Calendar size={19} />, color: 'bg-sky-50 text-sky-600 dark:bg-emerald-500/15 dark:text-emerald-300', badge: todayName.slice(0, 3) },
+    { href: '/courses', title: 'Courses', meta: `${courseCount} courses`, icon: <BookOpen size={19} />, color: 'bg-pink-100 text-pink-700 dark:bg-fuchsia-500/15 dark:text-pink-300', badge: profile.currentSemesterId },
+    { href: '/materials', title: 'Study Materials', meta: `${materialCount} notes & files`, icon: <FileText size={19} />, color: 'bg-pink-50 text-pink-600 dark:bg-pink-500/15 dark:text-pink-300', badge: 'Library' },
+    { href: '/messages', title: 'Messages', meta: 'Group & direct chat', icon: <MessageCircle size={19} />, color: 'bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-500/15 dark:text-fuchsia-300', badge: 'Live' },
     { href: '/ai-assistant', title: 'FinSpace AI Study', meta: 'Mix, Game & Summaries', icon: <Bot size={19} />, color: 'bg-[#0A2259] text-white', badge: 'AI' },
-    { href: '/tour-fund', title: 'Tour Fund', meta: `Paid ৳${totalPaid.toLocaleString()} • Due ৳${totalDue.toLocaleString()}`, icon: <Wallet size={19} />, color: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', badge: totalDue > 0 ? 'Due' : 'Clear' },
-    { href: '/notices', title: 'Notice Board', meta: `${noticeCount} notices`, icon: <Megaphone size={19} />, color: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300', badge: 'Updates' },
+    { href: '/tour-fund', title: 'Tour Fund', meta: `Paid ৳${totalPaid.toLocaleString()} • Due ৳${totalDue.toLocaleString()}`, icon: <Wallet size={19} />, color: 'bg-pink-100 text-pink-700 dark:bg-fuchsia-500/15 dark:text-pink-300', badge: totalDue > 0 ? 'Due' : 'Clear' },
+    { href: '/routine', title: 'Class Routine', meta: `${todayClasses.length} classes today`, icon: <Calendar size={19} />, color: 'bg-pink-50 text-pink-600 dark:bg-pink-500/15 dark:text-pink-300', badge: todayName.slice(0, 3) },
   ];
 
   const SECONDARY_TOOLS = [
+    { href: '/notices', label: 'Notice Board', desc: `${noticeCount} updates`, icon: <Megaphone size={16} /> },
     { href: '/assignments', label: 'Assignments', desc: 'Tasks & submissions', icon: <ClipboardList size={16} /> },
     { href: '/exams', label: 'Examinations', desc: 'Schedule & seat plan', icon: <Award size={16} /> },
     { href: '/cgpa', label: 'CGPA Calculator', desc: 'GPA estimator', icon: <Calculator size={16} /> },
@@ -172,13 +173,13 @@ export default function DashboardPage() {
           <div className="bg-[#0A2259] px-5 py-4 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="h-2 w-2 rounded-full bg-sky-400 dark:bg-emerald-400 animate-pulse" />
+                <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
                 <h2 className="text-base sm:text-lg font-bold tracking-tight">{profile.fullName}</h2>
-                <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-white/15 text-sky-200 dark:text-emerald-200">{profile.studentId}</span>
+                <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-white/20 text-white">{profile.studentId}</span>
               </div>
-              <p className="text-xs text-slate-200">{profile.departmentId} • {getSemesterLabel(profile.currentSemesterId)}</p>
+              <p className="text-xs text-pink-100">{profile.departmentId} • {getSemesterLabel(profile.currentSemesterId)}</p>
             </div>
-            <Link href="/ai-assistant" className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 dark:bg-emerald-500 dark:hover:bg-emerald-600 text-white text-xs font-bold shrink-0 transition-all active:scale-95">
+            <Link href="/ai-assistant" className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold shrink-0 transition-all active:scale-95">
               <Sparkles size={14} /> Open AI Study Game
             </Link>
           </div>
@@ -187,7 +188,7 @@ export default function DashboardPage() {
         <section className="space-y-2.5 animate-fs-stagger-2">
           <div className="flex items-center justify-between px-0.5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#0A2259]">Essential Tools</h3>
-            <span className="text-[11px] text-slate-500">Quick Academic &amp; Fund Access</span>
+            <span className="text-[11px] text-slate-500">Quick Academic &amp; Chat Access</span>
           </div>
           {fetching ? (
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-3"><Skeleton className="h-24" /><Skeleton className="h-24" /><Skeleton className="h-24" /></div>
@@ -202,7 +203,7 @@ export default function DashboardPage() {
                     </div>
                     <div>
                       <div className="flex items-center justify-between gap-1">
-                        <h4 className="text-sm font-bold text-slate-900 group-hover:text-sky-600 dark:group-hover:text-emerald-400 transition-colors truncate">{tool.title}</h4>
+                        <h4 className="text-sm font-bold text-slate-900 group-hover:text-pink-600 dark:group-hover:text-pink-300 transition-colors truncate">{tool.title}</h4>
                         <ArrowRight size={13} className="text-slate-300 group-hover:translate-x-0.5 transition-all shrink-0" />
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5 truncate tabular-nums">{tool.meta}</p>
@@ -217,7 +218,7 @@ export default function DashboardPage() {
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fs-stagger-3">
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2"><TrendingUp size={16} className="text-sky-600 dark:text-emerald-400" /><h3 className="text-sm font-bold text-[#0A2259]">Weekly Class Overview</h3></div>
+              <div className="flex items-center gap-2"><TrendingUp size={16} className="text-pink-500" /><h3 className="text-sm font-bold text-[#0A2259]">Weekly Class Overview</h3></div>
               <Link href="/routine" className="text-xs font-semibold text-[#0B5ED7] hover:underline">Full Routine →</Link>
             </div>
             <BarMiniChart bars={weeklyBars} />
@@ -245,8 +246,8 @@ export default function DashboardPage() {
             </div>
             <div className="space-y-3">
               <ProgressBar value={monthPaid} max={monthExpected} label={`Monthly Tour Fund: ৳${monthPaid.toLocaleString()} / ৳${monthExpected.toLocaleString()}`} />
-              <RingGauge percent={tourMonthPct} label="Monthly Tour Fund Completion" sublabel={`Total Deposited ৳${totalPaid.toLocaleString()} • Due ৳${totalDue.toLocaleString()}`} color="#0284C7" />
-              <RingGauge percent={hasAttendance ? attendancePct : 0} label="Academic Attendance Rate" sublabel={hasAttendance ? 'Verified attendance percentage' : 'No attendance logs recorded yet'} color="#10B981" />
+              <RingGauge percent={tourMonthPct} label="Monthly Tour Fund Completion" sublabel={`Total Deposited ৳${totalPaid.toLocaleString()} • Due ৳${totalDue.toLocaleString()}`} color="#EC4899" />
+              <RingGauge percent={hasAttendance ? attendancePct : 0} label="Academic Attendance Rate" sublabel={hasAttendance ? 'Verified attendance percentage' : 'No attendance logs recorded yet'} color="#D946EF" />
             </div>
             <div className="pt-2 border-t border-slate-100">
               <p className="text-[11px] font-semibold text-slate-500 mb-1">Tour Contribution Trend</p>
@@ -256,10 +257,10 @@ export default function DashboardPage() {
         </section>
 
         <section className="animate-fs-stagger-4">
-          <CollapsibleSection title="More Academic & Personal Tools" subtitle="Assignments, Exams, CGPA Calculator, Attendance, Private Workspace & Help">
+          <CollapsibleSection title="More Academic & Personal Tools" subtitle="Notices, Assignments, Exams, CGPA Calculator, Attendance, Workspace & Help">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2">
               {SECONDARY_TOOLS.map((item) => (
-                <Link key={item.href} href={item.href} className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50/90 border border-slate-200/80 hover:border-sky-400/50 transition-all">
+                <Link key={item.href} href={item.href} className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50/90 border border-slate-200/80 hover:border-pink-400/50 transition-all">
                   <div className="p-2 rounded-lg bg-white border border-slate-200/70 text-[#0B5ED7] shrink-0">{item.icon}</div>
                   <div className="min-w-0"><p className="text-xs font-bold text-slate-800 truncate">{item.label}</p><p className="text-[10px] text-slate-500 truncate">{item.desc}</p></div>
                 </Link>
