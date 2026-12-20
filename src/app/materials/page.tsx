@@ -1,5 +1,7 @@
 'use client';
 
+'use client';
+
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { addDoc, collection, getDocs, query, serverTimestamp, where } from 'firebase/firestore';
@@ -9,6 +11,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/lib/firebase-client';
+import { YEAR_SEMESTER_OPTIONS } from '@/lib/academic-options';
 
 interface MaterialRow {
   id: string;
@@ -30,6 +33,7 @@ export default function MaterialsPage() {
 
   const [title, setTitle] = useState('');
   const [courseId, setCourseId] = useState('FIN-101');
+  const [semesterId, setSemesterId] = useState(YEAR_SEMESTER_OPTIONS[0].id);
   const [category, setCategory] = useState('lecture_note');
   const [url, setUrl] = useState('');
   const [msg, setMsg] = useState('');
@@ -39,16 +43,13 @@ export default function MaterialsPage() {
     (profile?.role === 'shareholder' && profile.permissions?.includes('materials.upload'));
 
   const load = useCallback(async () => {
-    if (!profile?.batchId) return;
+    if (!profile?.currentSemesterId) return;
     setFetching(true);
     try {
       const snap = await getDocs(
-        query(collection(db, 'materials'), where('batchId', '==', profile.batchId))
+        query(collection(db, 'materials'), where('semesterId', '==', profile.currentSemesterId))
       );
-      const list = snap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<MaterialRow, 'id'>),
-      }));
+      const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MaterialRow, 'id'>) }));
       list.sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
       setItems(list);
     } finally {
@@ -58,7 +59,12 @@ export default function MaterialsPage() {
 
   useEffect(() => {
     if (!loading && !firebaseUser) router.replace('/login');
-    if (profile?.status === 'active') load();
+    if (profile?.status === 'active') {
+      if (profile.currentSemesterId && profile.currentSemesterId !== 'ADMIN') {
+        setSemesterId(profile.currentSemesterId);
+      }
+      load();
+    }
   }, [loading, firebaseUser, profile, router, load]);
 
   const handlePublish = async (e: React.FormEvent) => {
@@ -71,8 +77,7 @@ export default function MaterialsPage() {
         courseId: courseId.trim().toUpperCase(),
         category,
         externalUrl: url.trim(),
-        batchId: profile.batchId,
-        semesterId: profile.currentSemesterId,
+        semesterId,
         uploadedByUid: firebaseUser.uid,
         uploadedByName: profile.fullName,
         extractionStatus: 'not_applicable',
@@ -80,7 +85,7 @@ export default function MaterialsPage() {
       });
       setTitle('');
       setUrl('');
-      setMsg('Material published to FinSpace Library.');
+      setMsg('Material published!');
       await load();
     } catch (err: unknown) {
       setMsg(err instanceof Error ? err.message : 'Upload failed');
@@ -88,9 +93,7 @@ export default function MaterialsPage() {
   };
 
   const filtered = items.filter((i) => {
-    const matchesSearch =
-      i.title.toLowerCase().includes(search.toLowerCase()) ||
-      i.courseId.toLowerCase().includes(search.toLowerCase());
+    const matchesSearch = i.title.toLowerCase().includes(search.toLowerCase()) || i.courseId.toLowerCase().includes(search.toLowerCase());
     const matchesCat = catFilter === 'all' || i.category === catFilter;
     return matchesSearch && matchesCat;
   });
@@ -100,33 +103,15 @@ export default function MaterialsPage() {
       <div className="space-y-5">
         {canUpload && (
           <Card className="p-4 sm:p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <Upload size={16} className="text-[#0A2259]" />
-              <h2 className="text-sm font-bold text-[#0A2259]">
-                Publish Study Material Link
-              </h2>
-            </div>
+            <div className="flex items-center gap-2"><Upload size={16} className="text-[#0A2259]" /><h2 className="text-sm font-bold text-[#0A2259]">Publish Study Material Link</h2></div>
             <form onSubmit={handlePublish} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <input
-                  required
-                  placeholder="Material Title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-                <input
-                  required
-                  placeholder="Course Code (e.g. FIN-101)"
-                  value={courseId}
-                  onChange={(e) => setCourseId(e.target.value)}
-                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                />
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                >
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <input required placeholder="Material Title" value={title} onChange={(e) => setTitle(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                <input required placeholder="Course Code" value={courseId} onChange={(e) => setCourseId(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                <select value={semesterId} onChange={(e) => setSemesterId(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+                  {YEAR_SEMESTER_OPTIONS.map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
+                </select>
+                <select value={category} onChange={(e) => setCategory(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
                   <option value="lecture_note">Lecture Note</option>
                   <option value="slide">Class Slide</option>
                   <option value="prev_question">Previous Question</option>
@@ -136,18 +121,9 @@ export default function MaterialsPage() {
                   <option value="suggestion">Exam Suggestion</option>
                 </select>
               </div>
-              <input
-                required
-                type="url"
-                placeholder="PDF / Google Drive / Resource Link (https://...)"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-              />
+              <input required type="url" placeholder="PDF / Google Drive / Resource Link (https://...)" value={url} onChange={(e) => setUrl(e.target.value)} className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
               {msg && <p className="text-xs font-medium text-emerald-700">{msg}</p>}
-              <button className="px-4 py-2 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold transition-colors">
-                Publish Material
-              </button>
+              <button className="px-4 py-2 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold">Publish Material</button>
             </form>
           </Card>
         )}
@@ -156,18 +132,9 @@ export default function MaterialsPage() {
           <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between">
             <div className="relative flex-1 max-w-sm">
               <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
-              <input
-                placeholder="Search title or course code..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-              />
+              <input placeholder="Search title or course code..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
             </div>
-            <select
-              value={catFilter}
-              onChange={(e) => setCatFilter(e.target.value)}
-              className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-            >
+            <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
               <option value="all">All Categories</option>
               <option value="lecture_note">Lecture Notes</option>
               <option value="slide">Class Slides</option>
@@ -178,23 +145,16 @@ export default function MaterialsPage() {
               <option value="suggestion">Suggestions</option>
             </select>
           </div>
-
           {fetching ? (
             <div className="p-4 space-y-2"><Skeleton className="h-14" /><Skeleton className="h-14" /></div>
           ) : filtered.length === 0 ? (
-            <EmptyState
-              icon={<FileText size={18} />}
-              title="No materials found"
-              description="Lecture notes, slides, and question banks uploaded for your batch will appear here."
-            />
+            <EmptyState icon={<FileText size={18} />} title="No materials found" description="Notes, slides, and question banks for your Year & Semester will appear here." />
           ) : (
             <div className="divide-y divide-slate-100">
               {filtered.map((m) => (
-                <div key={m.id} className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors">
+                <div key={m.id} className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/70">
                   <div className="flex items-start gap-3 min-w-0">
-                    <div className="p-2 rounded-lg bg-[#0A2259]/8 text-[#0A2259] shrink-0">
-                      <FileText size={16} />
-                    </div>
+                    <div className="p-2 rounded-lg bg-[#0A2259]/8 text-[#0A2259] shrink-0"><FileText size={16} /></div>
                     <div className="min-w-0 space-y-1">
                       <p className="text-sm font-semibold text-slate-900 truncate">{m.title}</p>
                       <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
@@ -204,12 +164,7 @@ export default function MaterialsPage() {
                       </div>
                     </div>
                   </div>
-                  <a
-                    href={m.externalUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#0B5ED7] hover:border-[#0B5ED7] shrink-0 transition-colors"
-                  >
+                  <a href={m.externalUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#0B5ED7] shrink-0">
                     Open <ExternalLink size={12} />
                   </a>
                 </div>
