@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return NextResponse.json({ error: 'GEMINI_API_KEY is not configured on the server.' }, { status: 500 });
+      return NextResponse.json({ error: 'GEMINI_API_KEY is not configured.' }, { status: 500 });
     }
 
     const ai = new GoogleGenAI({ apiKey });
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
     const { prompt, courseId, materialId, mode, outputLanguage } = await req.json();
 
     if (!prompt?.trim()) {
-      return NextResponse.json({ error: 'Question cannot be empty.' }, { status: 400 });
+      return NextResponse.json({ error: 'Question or topic cannot be empty.' }, { status: 400 });
     }
 
     let courseTitle = 'General Academic Context';
@@ -53,23 +53,45 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const systemInstruction = `
+    const langRule =
+      outputLanguage === 'bn'
+        ? 'Write the complete response clearly in natural academic Bangla.'
+        : outputLanguage === 'mix'
+        ? 'BILINGUAL MIX MODE: Write core academic definitions, exam-ready headings, and key formulas in crisp English, AND immediately explain each point simply in conversational Bangla right underneath so students understand effortlessly.'
+        : 'Write the complete response in clear academic English.';
+
+    const isGame = mode === 'game_quiz';
+
+    const systemInstruction = isGame
+      ? `
+You are FinSpace Interactive Study Game Master.
+Course Context: ${courseTitle}
+Language Rule: ${langRule}
+Generate exactly 5 engaging multiple-choice questions on the requested topic as a STRICT JSON array (no markdown fences, no extra prose).
+Each object must follow this exact schema:
+[{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"Short clear explanation"}]
+`.trim()
+      : `
 You are FinSpace AI Study Assistant for university students.
 Course Context: ${courseTitle}
 Task Mode: ${mode ?? 'ask'}
-Output Language: ${outputLanguage === 'bn' ? 'Bangla (with clear academic terms)' : 'English'}
+Language Rule: ${langRule}
 
-RULES:
-1. Prioritize Teacher-Uploaded Material Context when provided.
-2. Separate "From Teacher-Uploaded Materials" from "Supplementary General Knowledge".
-3. NEVER invent file names, sources, or page numbers.
+STRICT FORMATTING RULES:
+1. Structure EVERY response cleanly using Markdown:
+   - Use "## Heading" for main sections.
+   - Use numbered steps ("1. ...", "2. ...", "3. ...") for step-by-step explanations or solutions.
+   - Use bullet points ("- **Key Term:** explanation") for key takeaways.
+   - Put key formulas or exam tips in a blockquote line starting with "> ".
+   - Wrap formulas in backticks like \`FV = PV × (1 + r)^n\`.
+2. Prioritize Teacher-Uploaded Material Context when provided, and NEVER invent file names or page numbers.
 `.trim();
 
     const fullUserPrompt = teacherContext
       ? `TEACHER-UPLOADED MATERIAL CONTEXT:\n${teacherContext}\n\nSTUDENT REQUEST:\n${prompt}`
       : `STUDENT REQUEST:\n${prompt}`;
 
-    let answer = '';
+    let rawText = '';
     let lastErr: unknown = null;
 
     for (const modelName of CANDIDATE_MODELS) {
@@ -79,15 +101,30 @@ RULES:
           contents: fullUserPrompt,
           config: { systemInstruction },
         });
-        answer = response.text ?? '';
-        if (answer) break;
+        rawText = response.text ?? '';
+        if (rawText) break;
       } catch (err: unknown) {
         lastErr = err;
       }
     }
 
-    if (!answer) {
-      throw lastErr instanceof Error ? lastErr : new Error('Unable to generate a response.');
+    if (!rawText) {
+      throw lastErr instanceof Error ? lastErr : new Error('Unable to generate response.');
+    }
+
+    if (isGame) {
+      const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      const quiz = JSON.parse(cleaned);
+      await adminDb.collection('ai_history').add({
+        userId: actor.uid,
+        courseId: courseId ?? null,
+        mode: 'game_quiz',
+        prompt: prompt.trim(),
+        answer: `Interactive Quiz Game (${Array.isArray(quiz) ? quiz.length : 5} Questions)`,
+        sourcesUsed: availableSources,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      return NextResponse.json({ quiz, sourcesUsed: availableSources });
     }
 
     await adminDb.collection('ai_history').add({
@@ -96,15 +133,14 @@ RULES:
       materialId: materialId ?? null,
       mode: mode ?? 'ask',
       prompt: prompt.trim(),
-      answer,
+      answer: rawText,
       sourcesUsed: availableSources,
       createdAt: FieldValue.serverTimestamp(),
     });
 
-    return NextResponse.json({ answer, sourcesUsed: availableSources });
+    return NextResponse.json({ answer: rawText, sourcesUsed: availableSources });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'FinSpace AI error.';
-    const status = msg === 'UNAUTHORIZED' ? 401 : 500;
-    return NextResponse.json({ error: msg }, { status });
+    return NextResponse.json({ error: msg }, { status: msg === 'UNAUTHORIZED' ? 401 : 500 });
   }
 }
