@@ -1,26 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  --fs-canvas: #F8FAFC;
+  --fs-canvas: #FFF9FB;
   --fs-surface: #FFFFFF;
-  --fs-surface-alt: #F1F5F9;
-  --fs-border: #E2E8F0;
-  --fs-text: #0F172A;
-  --fs-text-muted: #475569;
-  --fs-brand: #0A2259;
-  --fs-accent: #0284C7;
+  --fs-surface-alt: #FFF0F6;
+  --fs-border: #FBCFE8;
+  --fs-text: #1F1218;
+  --fs-text-muted: #7C5264;
+  --fs-primary: #EC4899;
+  --fs-accent: #F472B6;
 }
 
 html.dark {
   color-scheme: dark;
-  --fs-canvas: #080B0F;
-  --fs-surface: #0F141B;
-  --fs-surface-alt: #161E28;
-  --fs-border: #1F2A37;
-  --fs-text: #F1F5F9;
-  --fs-text-muted: #94A3B8;
-  --fs-brand: #0F2922;
-  --fs-accent: #10B981;
+  --fs-canvas: #06110D;      /* Black + Deep Green mix */
+  --fs-surface: #0B1A14;     /* Dark Pine-Obsidian */
+  --fs-surface-alt: #12271F; /* Elevated Forest-Black */
+  --fs-border: #1C392D;      /* Deep Forest border */
+  --fs-text: #FDF2F8;
+  --fs-text-muted: #A7B8B1;
+  --fs-primary: #D946EF;     /* Magenta */
+  --fs-accent: #F472B6;      /* Pink */
 }
 
 body {
@@ -29,67 +29,94 @@ body {
   font-family: var(--font-inter), var(--font-bangla), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
-  transition: background-color 220ms ease, color 220ms ease;
+  transition: background-color 240ms ease, color 240ms ease;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Clean Executive Background (No noisy AI grid) */
 .fs-grid-bg {
-  background: radial-gradient(circle at top right, rgba(2, 132, 199, 0.08), transparent 45%),
+  background: radial-gradient(circle at top right, rgba(244, 114, 182, 0.16), transparent 48%),
+              var(--fs-canvas);
+}
+html.dark .fs-grid-bg {
+  background: radial-gradient(circle at top right, rgba(217, 70, 239, 0.14), transparent 48%),
               var(--fs-canvas);
 }
 
-/* Day Mode: White + Deep Navy + Sky Blue | Night Mode: Black + Deep Green/Blue */
-html .bg-\[\#0A2259\] {
-  background-color: #0A2259 !important;
-  background-image: none !important;
+/* --- Day Mode: White + Baby Pink --- */
+html .bg-\[\#F8FAFC\],
+html .bg-\[\#F7F9FC\] {
+  background-color: #FFF9FB !important;
 }
-html.dark .bg-\[\#0A2259\] {
-  background: linear-gradient(135deg, #091B17 0%, #0E2F26 100%) !important;
+html .bg-\[\#0A2259\] {
+  background: linear-gradient(135deg, #F472B6 0%, #DB2777 100%) !important;
 }
 html .hover\:bg-\[\#11327A\]:hover {
-  background-color: #11327A !important;
+  background: linear-gradient(135deg, #EC4899 0%, #BE185D 100%) !important;
 }
-html.dark .hover\:bg-\[\#11327A\]:hover {
-  background: linear-gradient(135deg, #0D2620 0%, #144236 100%) !important;
-}
-
 html .text-\[\#0A2259\] {
-  color: #0A2259 !important;
+  color: #9D174D !important;
 }
-html.dark .text-\[\#0A2259\] {
-  color: #E2E8F0 !important;
-}
-
 html .bg-\[\#0B5ED7\],
 html .bg-\[\#00A8E8\] {
-  background-color: #0284C7 !important;
+  background-color: #EC4899 !important;
 }
-html.dark .bg-\[\#0B5ED7\],
-html.dark .bg-\[\#00A8E8\] {
-  background-color: #059669 !important;
+html .hover\:bg-\[\#0096D1\]:hover {
+  background-color: #DB2777 !important;
 }
-
 html .text-\[\#0B5ED7\],
 html .text-\[\#00A8E8\] {
-  color: #0284C7 !important;
+  color: #DB2777 !important;
 }
-html.dark .text-\[\#0B5ED7\],
-html.dark .text-\[\#00A8E8\] {
-  color: #34D399 !important;
+html .border-\[\#0A2259\],
+html .border-\[\#0B5ED7\] {
+  border-color: #F472B6 !important;
+}
+html .bg-slate-50,
+html .bg-slate-50\/70,
+html .bg-slate-50\/80,
+html .bg-slate-50\/90 {
+  background-color: #FFF2F7 !important;
+}
+html .bg-slate-100,
+html .bg-slate-100\/80 {
+  background-color: #FCE7F3 !important;
+}
+html .border-slate-200,
+html .border-slate-200\/90,
+html .border-slate-200\/80,
+html .border-slate-200\/70,
+html .border-slate-100 {
+  border-color: #FBCFE8 !important;
 }
 
-/* Dark Mode Surface Mapping */
+/* --- Night Mode: Deep Black-Green Mix + Pink / Magenta --- */
 html.dark .bg-\[\#F8FAFC\],
 html.dark .bg-\[\#F7F9FC\] {
-  background-color: #080B0F !important;
+  background-color: #06110D !important;
 }
 html.dark .bg-white,
 html.dark .bg-white\/95 {
-  background-color: #0F141B !important;
+  background-color: #0B1A14 !important;
+}
+html.dark .bg-\[\#0A2259\] {
+  background: linear-gradient(135deg, #9D174D 0%, #C026D3 100%) !important;
+}
+html.dark .hover\:bg-\[\#11327A\]:hover {
+  background: linear-gradient(135deg, #BE185D 0%, #D946EF 100%) !important;
+}
+html.dark .text-\[\#0A2259\] {
+  color: #F9A8D4 !important;
+}
+html.dark .bg-\[\#0B5ED7\],
+html.dark .bg-\[\#00A8E8\] {
+  background-color: #D946EF !important;
+}
+html.dark .text-\[\#0B5ED7\],
+html.dark .text-\[\#00A8E8\] {
+  color: #F472B6 !important;
 }
 html.dark .bg-slate-50,
 html.dark .bg-slate-50\/70,
@@ -101,11 +128,11 @@ html.dark .hover\:bg-slate-50:hover,
 html.dark .hover\:bg-slate-50\/70:hover,
 html.dark .hover\:bg-slate-50\/80:hover,
 html.dark .hover\:bg-slate-100:hover {
-  background-color: #161E28 !important;
+  background-color: #12271F !important;
 }
 html.dark .text-slate-900,
 html.dark .text-slate-800 {
-  color: #F1F5F9 !important;
+  color: #FDF2F8 !important;
 }
 html.dark .text-slate-700,
 html.dark .text-slate-600 {
@@ -113,7 +140,7 @@ html.dark .text-slate-600 {
 }
 html.dark .text-slate-500,
 html.dark .text-slate-400 {
-  color: #94A3B8 !important;
+  color: #8EA89D !important;
 }
 html.dark .border-slate-300,
 html.dark .border-slate-200,
@@ -122,17 +149,17 @@ html.dark .border-slate-200\/80,
 html.dark .border-slate-200\/70,
 html.dark .border-slate-100,
 html.dark .divide-slate-100 > :not(:last-child) {
-  border-color: #1F2A37 !important;
+  border-color: #1C392D !important;
 }
 html.dark input,
 html.dark select,
 html.dark textarea {
-  background-color: #141C24 !important;
-  border-color: #263342 !important;
-  color: #F1F5F9 !important;
+  background-color: #0F221B !important;
+  border-color: #244739 !important;
+  color: #FDF2F8 !important;
 }
 
-/* Smooth Professional SaaS Animations */
+/* Smooth Professional Animations */
 @keyframes fsFadeInUp {
   from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: translateY(0); }
