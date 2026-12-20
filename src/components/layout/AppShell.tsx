@@ -18,14 +18,16 @@ import { useTheme } from '@/context/ThemeContext';
 interface NavEntry {
   href: string;
   labelKey: TranslationKey;
+  shortEn?: string;
+  shortBn?: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
 }
 
 const BOTTOM_NAV: NavEntry[] = [
-  { href: '/dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard },
-  { href: '/courses', labelKey: 'nav.courses', icon: BookOpen },
-  { href: '/materials', labelKey: 'nav.materials', icon: FileText },
-  { href: '/messages', labelKey: 'nav.messages', icon: MessageCircle },
+  { href: '/dashboard', labelKey: 'nav.dashboard', shortEn: 'Home', shortBn: 'হোম', icon: LayoutDashboard },
+  { href: '/courses', labelKey: 'nav.courses', shortEn: 'Courses', shortBn: 'কোর্স', icon: BookOpen },
+  { href: '/materials', labelKey: 'nav.materials', shortEn: 'Materials', shortBn: 'লাইব্রেরি', icon: FileText },
+  { href: '/messages', labelKey: 'nav.messages', shortEn: 'Messages', shortBn: 'মেসেজ', icon: MessageCircle },
 ];
 
 const ESSENTIAL_NAV: NavEntry[] = [
@@ -117,8 +119,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
   };
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC] text-slate-900">
-      <aside className={`hidden lg:flex flex-col bg-white border-r border-slate-200/90 transition-all duration-200 sticky top-0 h-screen ${collapsed ? 'w-[74px]' : 'w-64'}`}>
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden flex bg-[#F8FAFC] text-slate-900">
+      <aside className={`hidden lg:flex flex-col bg-white border-r border-slate-200/90 transition-all duration-200 sticky top-0 h-screen shrink-0 ${collapsed ? 'w-[74px]' : 'w-64'}`}>
         <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200/80">
           <Link href="/dashboard" className="flex items-center gap-2 overflow-hidden">
             {collapsed ? (
@@ -165,8 +167,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0">
-        {/* Floating Pill Header (Matches Reference Screenshots) */}
+      <div className="flex-1 flex flex-col min-w-0 w-full pb-20 lg:pb-0">
         <div className="sticky top-0 z-20 px-3 pt-2.5 lg:px-6 lg:pt-3">
           <header className="h-14 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-sm px-3.5 sm:px-4 flex items-center justify-between max-w-6xl mx-auto">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -179,7 +180,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 onClick={toggleTheme}
                 className="h-9 w-9 rounded-full border border-slate-200 bg-slate-50 flex items-center justify-center text-amber-500 dark:text-amber-400 active:scale-95 transition-all"
@@ -212,24 +213,35 @@ export function AppShell({ title, children }: { title: string; children: React.R
           </header>
         </div>
 
-        <main className="flex-1 p-4 lg:p-6 max-w-6xl w-full mx-auto animate-fs-in">{children}</main>
+        <main className="flex-1 min-w-0 p-3 sm:p-4 lg:p-6 max-w-6xl w-full mx-auto animate-fs-in">{children}</main>
       </div>
 
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200/90 z-30 grid grid-cols-5 h-16 shadow-md">
+      {/* Fixed 5-tab Mobile Bottom Nav with strict min-w-0 */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 w-full bg-white border-t border-slate-200/90 z-30 grid grid-cols-5 h-16 shadow-md">
         {BOTTOM_NAV.map((item) => {
           const Icon = item.icon;
           const active = pathname === item.href;
+          const shortLabel = lang === 'bn' ? item.shortBn : item.shortEn;
           return (
-            <Link key={item.href} href={item.href} className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? 'text-[#0B5ED7]' : 'text-slate-500'}`}>
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`relative min-w-0 px-1 overflow-hidden flex flex-col items-center justify-center gap-1 text-[10px] font-medium ${
+                active ? 'text-[#0B5ED7]' : 'text-slate-500'
+              }`}
+            >
               {active && <span className="absolute top-0 w-8 h-0.5 rounded-full bg-[#0B5ED7]" />}
-              <Icon size={18} />
-              <span className="truncate">{t(item.labelKey)}</span>
+              <Icon size={18} className="shrink-0" />
+              <span className="w-full text-center truncate">{shortLabel ?? t(item.labelKey)}</span>
             </Link>
           );
         })}
-        <button onClick={() => setMoreOpen(true)} className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-500">
-          <Menu size={18} />
-          <span>More</span>
+        <button
+          onClick={() => setMoreOpen(true)}
+          className="min-w-0 px-1 overflow-hidden flex flex-col items-center justify-center gap-1 text-[10px] font-medium text-slate-500"
+        >
+          <Menu size={18} className="shrink-0" />
+          <span className="w-full text-center truncate">{lang === 'bn' ? 'আরও' : 'More'}</span>
         </button>
       </nav>
 
