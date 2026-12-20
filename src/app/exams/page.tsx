@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/lib/firebase-client';
+import { YEAR_SEMESTER_OPTIONS } from '@/lib/academic-options';
 
 interface ExamItem {
   id: string;
@@ -28,6 +29,7 @@ export default function ExamsPage() {
   const [fetching, setFetching] = useState(true);
 
   const [examType, setExamType] = useState('Midterm');
+  const [semesterId, setSemesterId] = useState(YEAR_SEMESTER_OPTIONS[0].id);
   const [courseCode, setCourseCode] = useState('FIN-101');
   const [courseTitle, setCourseTitle] = useState('');
   const [date, setDate] = useState('');
@@ -38,13 +40,16 @@ export default function ExamsPage() {
   const isAdmin = profile?.role === 'super_admin';
 
   const load = useCallback(async () => {
-    if (!profile?.batchId) return;
+    if (!profile?.currentSemesterId) return;
     setFetching(true);
     try {
       const snap = await getDocs(
-        query(collection(db, 'exams'), where('batchId', '==', profile.batchId))
+        query(collection(db, 'exams'), where('semesterId', '==', profile.currentSemesterId))
       );
-      const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExamItem, 'id'>) }));
+      const list = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<ExamItem, 'id'>),
+      }));
       list.sort((a, b) => a.date.localeCompare(b.date));
       setExams(list);
     } finally {
@@ -54,7 +59,12 @@ export default function ExamsPage() {
 
   useEffect(() => {
     if (!loading && !firebaseUser) router.replace('/login');
-    if (profile?.status === 'active') load();
+    if (profile?.status === 'active') {
+      if (profile.currentSemesterId && profile.currentSemesterId !== 'ADMIN') {
+        setSemesterId(profile.currentSemesterId);
+      }
+      load();
+    }
   }, [loading, firebaseUser, profile, router, load]);
 
   const addExam = async (e: React.FormEvent) => {
@@ -62,13 +72,13 @@ export default function ExamsPage() {
     if (!profile) return;
     await addDoc(collection(db, 'exams'), {
       examType,
+      semesterId,
       courseCode: courseCode.trim().toUpperCase(),
       courseTitle: courseTitle.trim(),
       date,
       time,
       seatPlan: seatPlan.trim(),
       syllabus: syllabus.trim(),
-      batchId: profile.batchId,
       createdAt: serverTimestamp(),
     });
     setCourseTitle('');
@@ -91,22 +101,70 @@ export default function ExamsPage() {
             <h2 className="text-sm font-bold text-[#0A2259]">Publish Examination Schedule</h2>
             <form onSubmit={addExam} className="space-y-3">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <select value={examType} onChange={(e) => setExamType(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+                <select
+                  value={semesterId}
+                  onChange={(e) => setSemesterId(e.target.value)}
+                  className="col-span-2 sm:col-span-4 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  {YEAR_SEMESTER_OPTIONS.map((y) => (
+                    <option key={y.id} value={y.id}>{y.label}</option>
+                  ))}
+                </select>
+                <select
+                  value={examType}
+                  onChange={(e) => setExamType(e.target.value)}
+                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                >
                   <option>Midterm</option>
                   <option>Final</option>
                   <option>Class Test</option>
                   <option>Quiz</option>
                   <option>Practical</option>
                 </select>
-                <input required placeholder="Course Code" value={courseCode} onChange={(e) => setCourseCode(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
-                <input required placeholder="Course Title" value={courseTitle} onChange={(e) => setCourseTitle(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
-                <input required type="date" value={date} onChange={(e) => setDate(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                <input
+                  required
+                  placeholder="Course Code"
+                  value={courseCode}
+                  onChange={(e) => setCourseCode(e.target.value)}
+                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                />
+                <input
+                  required
+                  placeholder="Course Title"
+                  value={courseTitle}
+                  onChange={(e) => setCourseTitle(e.target.value)}
+                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                />
+                <input
+                  required
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input required placeholder="Time (e.g. 10:00 AM - 12:00 PM)" value={time} onChange={(e) => setTime(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
-                <input required placeholder="Seat Plan / Hall" value={seatPlan} onChange={(e) => setSeatPlan(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                <input
+                  required
+                  placeholder="Time (e.g. 10:00 AM)"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                />
+                <input
+                  required
+                  placeholder="Seat Plan / Hall"
+                  value={seatPlan}
+                  onChange={(e) => setSeatPlan(e.target.value)}
+                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                />
               </div>
-              <input placeholder="Syllabus topics..." value={syllabus} onChange={(e) => setSyllabus(e.target.value)} className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+              <input
+                placeholder="Syllabus topics..."
+                value={syllabus}
+                onChange={(e) => setSyllabus(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+              />
               <button className="px-4 py-2 rounded-xl bg-[#0A2259] text-white text-xs font-semibold">
                 Save Exam Entry
               </button>
@@ -115,13 +173,16 @@ export default function ExamsPage() {
         )}
 
         {fetching ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><Skeleton className="h-32" /><Skeleton className="h-32" /></div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Skeleton className="h-32" />
+            <Skeleton className="h-32" />
+          </div>
         ) : exams.length === 0 ? (
           <Card>
             <EmptyState
               icon={<Award size={20} />}
               title="No exams scheduled"
-              description="Upcoming Midterm, Final, Quiz, and Seat Plan updates will appear here."
+              description="Schedules for your Year & Semester will appear here."
             />
           </Card>
         ) : (
