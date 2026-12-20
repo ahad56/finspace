@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/lib/firebase-client';
+import { YEAR_SEMESTER_OPTIONS } from '@/lib/academic-options';
 
 interface AssignmentItem {
   id: string;
@@ -26,7 +27,6 @@ interface SubmissionItem {
   submittedAtText: string;
   late?: boolean;
   marks?: number;
-  feedback?: string;
 }
 
 export default function AssignmentsPage() {
@@ -38,6 +38,7 @@ export default function AssignmentsPage() {
 
   const [title, setTitle] = useState('');
   const [courseCode, setCourseCode] = useState('FIN-101');
+  const [semesterId, setSemesterId] = useState(YEAR_SEMESTER_OPTIONS[0].id);
   const [deadline, setDeadline] = useState('');
   const [instructions, setInstructions] = useState('');
   const [attachmentUrl, setAttachmentUrl] = useState('');
@@ -51,17 +52,14 @@ export default function AssignmentsPage() {
     (profile?.role === 'shareholder' && profile.permissions?.includes('courses.manage_assigned'));
 
   const load = useCallback(async () => {
-    if (!firebaseUser || !profile?.batchId) return;
+    if (!firebaseUser || !profile?.currentSemesterId) return;
     setFetching(true);
     try {
       const [aSnap, sSnap] = await Promise.all([
-        getDocs(query(collection(db, 'assignments'), where('batchId', '==', profile.batchId))),
+        getDocs(query(collection(db, 'assignments'), where('semesterId', '==', profile.currentSemesterId))),
         getDocs(query(collection(db, 'submissions'), where('userId', '==', firebaseUser.uid))),
       ]);
-      const aList = aSnap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<AssignmentItem, 'id'>),
-      }));
+      const aList = aSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AssignmentItem, 'id'>) }));
       aList.sort((a, b) => a.deadline.localeCompare(b.deadline));
       setAssignments(aList);
 
@@ -78,7 +76,10 @@ export default function AssignmentsPage() {
 
   useEffect(() => {
     if (!loading && !firebaseUser) router.replace('/login');
-    if (profile?.status === 'active') load();
+    if (profile?.status === 'active') {
+      if (profile.currentSemesterId && profile.currentSemesterId !== 'ADMIN') setSemesterId(profile.currentSemesterId);
+      load();
+    }
   }, [loading, firebaseUser, profile, router, load]);
 
   const createAssignment = async (e: React.FormEvent) => {
@@ -87,15 +88,13 @@ export default function AssignmentsPage() {
     await addDoc(collection(db, 'assignments'), {
       title: title.trim(),
       courseCode: courseCode.trim().toUpperCase(),
+      semesterId,
       deadline,
       instructions: instructions.trim(),
       attachmentUrl: attachmentUrl.trim(),
-      batchId: profile.batchId,
       createdAt: serverTimestamp(),
     });
-    setTitle('');
-    setInstructions('');
-    setAttachmentUrl('');
+    setTitle(''); setInstructions(''); setAttachmentUrl('');
     await load();
   };
 
@@ -113,9 +112,7 @@ export default function AssignmentsPage() {
       late: Boolean(assign.deadline && today > assign.deadline),
       createdAt: serverTimestamp(),
     });
-    setActiveAssignId(null);
-    setSubUrl('');
-    setSubNote('');
+    setActiveAssignId(null); setSubUrl(''); setSubNote('');
     await load();
   };
 
@@ -124,21 +121,19 @@ export default function AssignmentsPage() {
       <div className="space-y-5">
         {canCreate && (
           <Card className="p-4 sm:p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <Plus size={16} className="text-[#0A2259]" />
-              <h2 className="text-sm font-bold text-[#0A2259]">Create Course Assignment</h2>
-            </div>
+            <div className="flex items-center gap-2"><Plus size={16} className="text-[#0A2259]" /><h2 className="text-sm font-bold text-[#0A2259]">Create Course Assignment</h2></div>
             <form onSubmit={createAssignment} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <input required placeholder="Assignment Title" value={title} onChange={(e) => setTitle(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
                 <input required placeholder="Course Code" value={courseCode} onChange={(e) => setCourseCode(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                <select value={semesterId} onChange={(e) => setSemesterId(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+                  {YEAR_SEMESTER_OPTIONS.map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
+                </select>
                 <input required type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
               </div>
               <textarea required rows={2} placeholder="Assignment instructions..." value={instructions} onChange={(e) => setInstructions(e.target.value)} className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
               <input type="url" placeholder="Attachment URL (optional)" value={attachmentUrl} onChange={(e) => setAttachmentUrl(e.target.value)} className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
-              <button className="px-4 py-2 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold">
-                Publish Assignment
-              </button>
+              <button className="px-4 py-2 rounded-xl bg-[#0A2259] text-white text-xs font-semibold">Publish Assignment</button>
             </form>
           </Card>
         )}
@@ -146,13 +141,7 @@ export default function AssignmentsPage() {
         {fetching ? (
           <div className="space-y-3"><Skeleton className="h-28" /><Skeleton className="h-28" /></div>
         ) : assignments.length === 0 ? (
-          <Card>
-            <EmptyState
-              icon={<ClipboardList size={20} />}
-              title="No active assignments"
-              description="Course assignments published for your batch will appear here."
-            />
-          </Card>
+          <Card><EmptyState icon={<ClipboardList size={20} />} title="No active assignments" description="Course assignments for your Year & Semester will appear here." /></Card>
         ) : (
           <div className="space-y-3">
             {assignments.map((a) => {
@@ -161,52 +150,25 @@ export default function AssignmentsPage() {
                 <Card key={a.id} className="p-4 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Badge variant="waived">{a.courseCode}</Badge>
-                        <span className="text-xs font-medium text-slate-500">Due: {a.deadline}</span>
-                      </div>
+                      <div className="flex items-center gap-2"><Badge variant="waived">{a.courseCode}</Badge><span className="text-xs text-slate-500">Due: {a.deadline}</span></div>
                       <h3 className="text-sm font-bold text-[#0A2259]">{a.title}</h3>
                     </div>
-                    <Badge variant={sub ? (sub.late ? 'partial' : 'completed') : 'pending'}>
-                      {sub ? (sub.late ? 'LATE SUBMITTED' : 'SUBMITTED') : 'PENDING'}
-                    </Badge>
+                    <Badge variant={sub ? (sub.late ? 'partial' : 'completed') : 'pending'}>{sub ? (sub.late ? 'LATE SUBMITTED' : 'SUBMITTED') : 'PENDING'}</Badge>
                   </div>
-
-                  <p className="text-xs text-slate-600 leading-relaxed">{a.instructions}</p>
-
+                  <p className="text-xs text-slate-600">{a.instructions}</p>
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                    {a.attachmentUrl ? (
-                      <a href={a.attachmentUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B5ED7] hover:underline">
-                        View Brief <ExternalLink size={12} />
-                      </a>
-                    ) : <span />}
-
+                    {a.attachmentUrl ? <a href={a.attachmentUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B5ED7] hover:underline">View Brief <ExternalLink size={12} /></a> : <span />}
                     {sub ? (
-                      <div className="flex items-center gap-3 text-xs">
-                        <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-                          <CheckCircle2 size={14} /> Submitted {sub.submittedAtText}
-                        </span>
-                        {sub.marks !== undefined && (
-                          <Badge variant="paid">Marks: {sub.marks}</Badge>
-                        )}
-                      </div>
+                      <div className="flex items-center gap-3 text-xs"><span className="inline-flex items-center gap-1 text-emerald-700 font-medium"><CheckCircle2 size={14} /> Submitted {sub.submittedAtText}</span>{sub.marks !== undefined && <Badge variant="paid">Marks: {sub.marks}</Badge>}</div>
                     ) : (
-                      <button
-                        onClick={() => setActiveAssignId(activeAssignId === a.id ? null : a.id)}
-                        className="px-3 py-1.5 rounded-lg bg-[#0A2259] text-white text-xs font-semibold"
-                      >
-                        Submit Work
-                      </button>
+                      <button onClick={() => setActiveAssignId(activeAssignId === a.id ? null : a.id)} className="px-3 py-1.5 rounded-lg bg-[#0A2259] text-white text-xs font-semibold">Submit Work</button>
                     )}
                   </div>
-
                   {activeAssignId === a.id && !sub && (
                     <form onSubmit={(e) => submitWork(e, a)} className="pt-3 border-t border-slate-100 space-y-2.5">
-                      <input required type="url" placeholder="Submission File / Drive Link (https://...)" value={subUrl} onChange={(e) => setSubUrl(e.target.value)} className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
-                      <input placeholder="Optional note for instructor" value={subNote} onChange={(e) => setSubNote(e.target.value)} className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
-                      <button className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">
-                        Confirm Submission
-                      </button>
+                      <input required type="url" placeholder="Submission File / Drive Link" value={subUrl} onChange={(e) => setSubUrl(e.target.value)} className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                      <input placeholder="Optional note" value={subNote} onChange={(e) => setSubNote(e.target.value)} className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                      <button className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">Confirm Submission</button>
                     </form>
                   )}
                 </Card>
