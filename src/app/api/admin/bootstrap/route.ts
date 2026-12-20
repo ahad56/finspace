@@ -51,7 +51,6 @@ export async function POST(req: NextRequest) {
       permissions: [],
       universityId: 'default',
       departmentId: 'ADMIN',
-      batchId: 'ADMIN',
       academicYear: '2026',
       currentSemesterId: 'ADMIN',
       status: 'active',
@@ -63,7 +62,7 @@ export async function POST(req: NextRequest) {
     await adminAuth.setCustomUserClaims(userRecord.uid, {
       role: 'super_admin',
       status: 'active',
-      batchId: 'ADMIN',
+      currentSemesterId: 'ADMIN',
       departmentId: 'ADMIN',
       permissions: [],
     });
