@@ -7,8 +7,8 @@ export interface VerifiedActor {
   role: UserRole;
   status: string;
   permissions: PermissionKey[];
-  batchId?: string;
-  assignedBatchIds?: string[];
+  currentSemesterId?: string;
+  assignedSemesterIds?: string[];
 }
 
 export async function requireActor(
@@ -42,7 +42,7 @@ export async function requireActor(
     role,
     status: decoded.status,
     permissions,
-    batchId: decoded.batchId,
-    assignedBatchIds: decoded.assignedBatchIds ?? [],
+    currentSemesterId: decoded.currentSemesterId,
+    assignedSemesterIds: decoded.assignedSemesterIds ?? [],
   };
 }
