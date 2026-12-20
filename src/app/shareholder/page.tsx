@@ -98,7 +98,7 @@ export default function ShareholderPage() {
             <div className="flex items-center gap-2">
               <Wallet size={17} className="text-[#0A2259]" />
               <h3 className="text-sm font-bold text-[#0A2259]">
-                Tour Fund Collection (Assigned Batch Only)
+                Tour Fund Collection (Assigned Semester Only)
               </h3>
             </div>
             <form onSubmit={submitContribution} className="space-y-3">
@@ -120,7 +120,7 @@ export default function ShareholderPage() {
                 <input required placeholder="Unique Reference" value={reference} onChange={(e) => setReference(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
               </div>
               {msg && <p className="text-xs text-[#0A2259] font-semibold">{msg}</p>}
-              <button className="px-4 py-2.5 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold">
+              <button className="px-4 py-2.5 rounded-xl bg-[#0A2259] text-white text-xs font-semibold">
                 Submit Contribution
               </button>
             </form>
