@@ -65,23 +65,23 @@ export async function POST(req: NextRequest) {
 
     const langRule =
       outputLanguage === 'bn'
-        ? `STRICT BANGLA ONLY RULE: Even if the user asked in English, you MUST write EVERY title, summary, analogy, diagram node, step, takeaway, and examTip in Bengali Unicode script (বাংলা ভাষা). Only mathematical symbols/formulas stay in English.`
+        ? `STRICT BANGLA ONLY RULE: Even if the user asked in English, write EVERY title, summary, analogy, diagram node, step, takeaway, and examTip in clear natural Bangla (বাংলা ভাষা). Only math symbols stay in English.`
         : outputLanguage === 'mix'
         ? `STRICT BILINGUAL MIX RULE (MANDATORY):
-You MUST include BOTH crisp English AND Bengali Unicode script (বাংলা) in EVERY text field!
-Format every explanation like this exact example:
-- title: "Future Value (ভবিষ্যৎ মূল্য)"
-- summary: "English: Future Value is the worth of an asset at a specific future date. | বাংলা: নির্দিষ্ট সুদের হারে আজকের টাকা ভবিষ্যতে বেড়ে কত হবে, সেটাই হলো Future Value।"
-- analogy: "English: Depositing ৳1,000 at 10% interest. | বাংলা: আজ ব্যাংকে ১,০০০ টাকা ১০% সুদে রাখলে ১ বছর পর ১,১০০ টাকা হবে—এটাই এর সহজ উদাহরণ।"
-- steps/nodes/takeaways/examTip: Write the key exam statement in English, followed immediately by "| বাংলা: ..." explaining it clearly in easy Bangla!
-DO NOT skip the বাংলা part in ANY field.`
+You MUST include BOTH crisp English AND natural Bengali Unicode script (বাংলা) in EVERY text field!
+Format every field clearly like:
+- title: "EBIT — Earnings Before Interest & Taxes (সুদ ও কর পূর্ববর্তী আয়)"
+- summary: "English: ... | বাংলা: ..."
+- analogy: "English story... | বাংলা: সহজ গল্পের উদাহরণ..."
+- steps/nodes/takeaways/examTip: Write the key point in English, followed immediately by "| বাংলা: ..." explaining it warmly and clearly!
+NEVER skip the বাংলা explanation in ANY field.`
         : `Write all content clearly in standard academic English.`;
 
     const langReminderTag =
       outputLanguage === 'bn'
         ? '[Respond strictly in বাংলা script]'
         : outputLanguage === 'mix'
-        ? '[CRITICAL: Every field MUST contain BOTH English AND বাংলা Unicode explanation!]'
+        ? '[CRITICAL: Every single field MUST contain BOTH English AND বাংলা Unicode explanation!]'
         : '[Respond in English]';
 
     let systemInstruction = '';
@@ -124,7 +124,7 @@ Return ONLY a valid JSON object matching this EXACT schema (no markdown fences, 
     "idealExplanation": "Complete model answer / calculation"
   }
 }
-IMPORTANT for stage2_simulator.formula: Use ONLY variable keys defined in variables[], numbers, and basic math operators + - * / ^ and parentheses (). Ensure targetMin..targetMax is achievable with the slider ranges!
+IMPORTANT for stage2_simulator.formula: Use ONLY variable keys defined in variables[], numbers, and + - * / ^ ().
 `.trim();
       userContent = teacherContext
         ? `${langReminderTag}\nCONTEXT:\n${teacherContext}\n\nBuild an Interactive Concept Lab Game for: ${prompt}`
@@ -143,35 +143,47 @@ Return ONLY valid JSON:
 `.trim();
       userContent = `${langReminderTag}\nPROBLEM:\n${casePrompt}\n\nSTUDENT'S SOLUTION:\n${userSolution}`;
     } else {
+      const eli10Rules =
+        mode === 'eli10'
+          ? `
+ELI10 METHOD (Explain Like I'm 10 — STORY & EXAMPLE FIRST):
+1. Do NOT start with dry textbook jargon!
+2. In "analogy", tell a vivid, relatable everyday story with real numbers (like running a small juice stall, lemonade stand, or pocket money) that mirrors the exact concept step-by-step.
+3. In "diagram", show the visual story flow with concrete numbers (e.g., Node 1: "Sold Juice ৳1,000" -> Node 2: "Paid Lemons & Rent -৳600" -> Node 3: "Leftover Profit = ৳400 (EBIT!)" -> Node 4: "Later pay Bank Interest & Tax").
+4. In "steps", walk slowly from the simple story -> to the real numbers -> and finally connect it to the university exam definition & formula!
+`
+          : '';
+
       systemInstruction = `
 You are FinSpace Visual Academic Architect. Never reply with plain unstructured walls of text.
 Course Context: ${courseTitle}
 Task Mode: ${mode ?? 'ask'}
+${eli10Rules}
 ${langRule}
 
 Return ONLY a valid JSON object matching this EXACT schema (no markdown fences):
 {
   "title": "Clear Topic Heading",
-  "summary": "2-3 crisp sentences explaining the core idea simply",
-  "analogy": "A concrete real-world / everyday analogy so anyone grasps it instantly",
+  "summary": "2-3 warm, super clear sentences explaining the core idea simply",
+  "analogy": "A concrete real-world story or everyday example with simple numbers so anyone understands immediately",
   "diagram": {
     "type": "flow",
-    "title": "Visual Concept Diagram",
+    "title": "Visual Step-by-Step Flow Diagram",
     "nodes": [
-      { "label": "Node 1 Title", "detail": "Short 1-line meaning" },
-      { "label": "Node 2 Title", "detail": "Short 1-line meaning" },
-      { "label": "Node 3 Title", "detail": "Short 1-line meaning" },
-      { "label": "Node 4 Title", "detail": "Short 1-line meaning" }
+      { "label": "Step 1 Title", "detail": "Short clear meaning or number" },
+      { "label": "Step 2 Title", "detail": "Short clear meaning or number" },
+      { "label": "Step 3 Title", "detail": "Short clear meaning or number" },
+      { "label": "Step 4 Title", "detail": "Short clear meaning or number" }
     ]
   },
   "formula": {
-    "expression": "Optional formula string e.g. FV = PV × (1 + r)^n, or null if pure theory",
+    "expression": "Optional formula string e.g. EBIT = Revenue - Operating Expenses, or null if pure theory",
     "variables": [
-      { "symbol": "PV", "meaning": "Present Value / initial amount" }
+      { "symbol": "Revenue", "meaning": "Total sales income before expenses" }
     ]
   },
   "steps": [
-    { "heading": "Step / Concept 1", "detail": "Clear explanation", "example": "Worked calculation or concrete mini-example" }
+    { "heading": "Gradual Step 1", "detail": "Clear easy-to-follow explanation building from the example", "example": "Concrete number example or mini-calculation" }
   ],
   "takeaways": ["Key point 1", "Key point 2", "Key point 3"],
   "examTip": "Important exam-hall tip or common mistake to avoid"
