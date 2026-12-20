@@ -25,9 +25,10 @@ export async function POST(req: NextRequest) {
       const studentSnap = await tx.get(adminDb.doc(`users/${targetUid}`));
       if (!studentSnap.exists) throw new Error('STUDENT_NOT_FOUND');
       const student = studentSnap.data()!;
+      const semId = student.currentSemesterId || 'Y1-S1';
 
-      if (actor.role === 'shareholder' && !actor.assignedBatchIds?.includes(student.batchId)) {
-        throw new Error('FORBIDDEN_BATCH');
+      if (actor.role === 'shareholder' && !actor.assignedSemesterIds?.includes(semId)) {
+        throw new Error('FORBIDDEN_SEMESTER');
       }
 
       const refLockDoc = adminDb.doc(`tour_ref_locks/${cleanRef}`);
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
       const dueRef = adminDb.doc(`tour_dues/${dueId}`);
       const dueSnap = await tx.get(dueRef);
 
-      const summaryRef = adminDb.doc(`tour_fund_summary/${student.batchId}`);
+      const summaryRef = adminDb.doc(`tour_fund_summary/${semId}`);
       const summarySnap = await tx.get(summaryRef);
 
       const prevDue = dueSnap.exists ? dueSnap.data()! : null;
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
         transactionId: txRef.id,
         userId: targetUid,
         studentId: student.studentId,
-        batchId: student.batchId,
+        semesterId: semId,
         amount: parsedAmount,
         type: 'contribution',
         month,
@@ -83,7 +84,7 @@ export async function POST(req: NextRequest) {
           dueId,
           userId: targetUid,
           studentId: student.studentId,
-          batchId: student.batchId,
+          semesterId: semId,
           month,
           expectedAmount,
           paidAmount: newPaid,
@@ -104,7 +105,7 @@ export async function POST(req: NextRequest) {
       tx.set(
         summaryRef,
         {
-          batchId: student.batchId,
+          semesterId: semId,
           totalContributions: nextTotalContrib,
           totalExpenses: prevExpenses,
           availableBalance: nextTotalContrib - prevExpenses,
@@ -142,8 +143,9 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json(result, { status: 201 });
-  } catch (err: any) {
-    const code = err.message === 'DUPLICATE_REFERENCE' ? 409 : err.message === 'FORBIDDEN' ? 403 : 400;
-    return NextResponse.json({ error: err.message }, { status: code });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed';
+    const code = msg === 'DUPLICATE_REFERENCE' ? 409 : msg.startsWith('FORBIDDEN') ? 403 : 400;
+    return NextResponse.json({ error: msg }, { status: code });
   }
 }
