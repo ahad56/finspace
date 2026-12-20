@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Wallet, BookOpen, Bot, Bell, Calendar, Menu, X, LogOut,
   FileText, ClipboardCheck, UserCircle, ShieldCheck, PanelLeftClose, PanelLeftOpen,
   Megaphone, ClipboardList, Award, Calculator, NotebookPen, HelpCircle, Languages,
-  Sun, Moon,
+  Sun, Moon, MessageCircle,
 } from 'lucide-react';
 import { auth } from '@/lib/firebase-client';
 import { useAuth } from '@/context/AuthContext';
@@ -25,7 +25,7 @@ const BOTTOM_NAV: NavEntry[] = [
   { href: '/dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard },
   { href: '/courses', labelKey: 'nav.courses', icon: BookOpen },
   { href: '/materials', labelKey: 'nav.materials', icon: FileText },
-  { href: '/tour-fund', labelKey: 'nav.tourFund', icon: Wallet },
+  { href: '/messages', labelKey: 'nav.messages', icon: MessageCircle },
 ];
 
 const ESSENTIAL_NAV: NavEntry[] = [
@@ -34,6 +34,7 @@ const ESSENTIAL_NAV: NavEntry[] = [
   { href: '/materials', labelKey: 'nav.materials', icon: FileText },
   { href: '/routine', labelKey: 'nav.routine', icon: Calendar },
   { href: '/ai-assistant', labelKey: 'nav.aiStudy', icon: Bot },
+  { href: '/messages', labelKey: 'nav.messages', icon: MessageCircle },
   { href: '/tour-fund', labelKey: 'nav.tourFund', icon: Wallet },
 ];
 
@@ -78,8 +79,9 @@ export function AppShell({ title, children }: { title: string; children: React.R
   ];
 
   const drawerPriorityNav: NavEntry[] = [
-    { href: '/routine', labelKey: 'nav.routine', icon: Calendar },
+    { href: '/tour-fund', labelKey: 'nav.tourFund', icon: Wallet },
     { href: '/ai-assistant', labelKey: 'nav.aiStudy', icon: Bot },
+    { href: '/routine', labelKey: 'nav.routine', icon: Calendar },
   ];
 
   const drawerSecondaryNav: NavEntry[] = [
@@ -105,17 +107,10 @@ export function AppShell({ title, children }: { title: string; children: React.R
         key={item.href}
         href={item.href}
         className={`group flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium transition-all duration-150 ${
-          active
-            ? 'bg-[#0A2259] text-white shadow-sm'
-            : 'text-slate-600 hover:bg-slate-100 hover:text-emerald-700'
+          active ? 'bg-[#0A2259] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
         }`}
       >
-        <Icon
-          size={17}
-          className={`shrink-0 transition-transform duration-150 group-hover:scale-105 ${
-            active ? 'text-emerald-400' : 'text-slate-400 group-hover:text-emerald-600'
-          }`}
-        />
+        <Icon size={17} className={`shrink-0 ${active ? 'text-sky-300 dark:text-emerald-300' : 'text-slate-400'}`} />
         {!collapsed && <span className="truncate">{t(item.labelKey)}</span>}
       </Link>
     );
@@ -132,18 +127,14 @@ export function AppShell({ title, children }: { title: string; children: React.R
               <img src="/brand/finspace-logo-full.png" alt="FinSpace" className="h-10 w-auto object-contain" />
             )}
           </Link>
-          <button
-            onClick={() => setCollapsed(!collapsed)}
-            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 transition-colors"
-            aria-label="Toggle Sidebar"
-          >
+          <button onClick={() => setCollapsed(!collapsed)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100" aria-label="Toggle Sidebar">
             {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
           </button>
         </div>
 
         <nav className="flex-1 p-3 space-y-5 overflow-y-auto">
           <div className="space-y-1">
-            {!collapsed && <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-emerald-600">{t('group.core')}</p>}
+            {!collapsed && <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#0B5ED7]">{t('group.core')}</p>}
             {ESSENTIAL_NAV.map(renderNavItem)}
           </div>
           <div className="space-y-1">
@@ -160,19 +151,14 @@ export function AppShell({ title, children }: { title: string; children: React.R
         <div className="p-3 border-t border-slate-200/80 space-y-2">
           {!collapsed && profile && (
             <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200/70">
-              <div className="h-8 w-8 rounded-full bg-[#0A2259] text-white text-xs font-semibold flex items-center justify-center shrink-0">
-                {initials}
-              </div>
+              <div className="h-8 w-8 rounded-full bg-[#0A2259] text-white text-xs font-semibold flex items-center justify-center shrink-0">{initials}</div>
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-slate-800 truncate">{profile.fullName}</p>
                 <p className="text-[11px] text-slate-500 truncate">{profile.studentId}</p>
               </div>
             </div>
           )}
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
-          >
+          <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30">
             <LogOut size={17} />
             {!collapsed && <span>{t('nav.signOut')}</span>}
           </button>
@@ -192,19 +178,10 @@ export function AppShell({ title, children }: { title: string; children: React.R
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
-              onClick={toggleTheme}
-              className="p-2 rounded-lg border border-slate-200 text-emerald-600 hover:bg-slate-50 active:scale-95 transition-all"
-              aria-label="Toggle Day/Night Mode"
-              title={theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
-            >
+            <button onClick={toggleTheme} className="p-2 rounded-lg border border-slate-200 text-[#0B5ED7] hover:bg-slate-50 active:scale-95" aria-label="Toggle Day/Night Mode">
               {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
             </button>
-            <button
-              onClick={() => setLang(lang === 'en' ? 'bn' : 'en')}
-              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-slate-50 active:scale-95 transition-all"
-              aria-label="Switch Language"
-            >
+            <button onClick={() => setLang(lang === 'en' ? 'bn' : 'en')} className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-[#0A2259] hover:bg-slate-50 active:scale-95" aria-label="Switch Language">
               <Languages size={14} />
               <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
             </button>
@@ -213,9 +190,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
             </Link>
             {profile && (
               <Link href="/profile" className="flex items-center gap-2 pl-1.5 pr-2 py-1 rounded-full bg-slate-100/80">
-                <span className="h-6 w-6 rounded-full bg-[#0A2259] text-white text-[10px] font-bold flex items-center justify-center">
-                  {initials}
-                </span>
+                <span className="h-6 w-6 rounded-full bg-[#0A2259] text-white text-[10px] font-bold flex items-center justify-center">{initials}</span>
                 <span className="hidden sm:inline text-xs font-semibold text-slate-800">{profile.studentId}</span>
               </Link>
             )}
@@ -230,14 +205,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
           const Icon = item.icon;
           const active = pathname === item.href;
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-                active ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'
-              }`}
-            >
-              {active && <span className="absolute top-0 w-8 h-0.5 rounded-full bg-emerald-500" />}
+            <Link key={item.href} href={item.href} className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${active ? 'text-[#0B5ED7]' : 'text-slate-500'}`}>
+              {active && <span className="absolute top-0 w-8 h-0.5 rounded-full bg-[#0B5ED7]" />}
               <Icon size={18} />
               <span className="truncate">{t(item.labelKey)}</span>
             </Link>
@@ -262,22 +231,15 @@ export function AppShell({ title, children }: { title: string; children: React.R
             </div>
 
             <div className="space-y-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Quick Access</p>
-              <div className="grid grid-cols-2 gap-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#0B5ED7]">Quick Access</p>
+              <div className="grid grid-cols-3 gap-2">
                 {drawerPriorityNav.map((item) => {
                   const Icon = item.icon;
                   const active = pathname === item.href;
                   return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMoreOpen(false)}
-                      className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs font-semibold ${
-                        active ? 'bg-[#0A2259] text-white border-emerald-700' : 'bg-slate-50 text-[#0A2259] border-slate-200'
-                      }`}
-                    >
+                    <Link key={item.href} href={item.href} onClick={() => setMoreOpen(false)} className={`flex flex-col items-center text-center gap-1.5 p-2.5 rounded-xl border text-[11px] font-semibold ${active ? 'bg-[#0A2259] text-white border-[#0A2259]' : 'bg-slate-50 text-[#0A2259] border-slate-200'}`}>
                       <Icon size={16} />
-                      <span className="truncate">{t(item.labelKey)}</span>
+                      <span className="truncate w-full">{t(item.labelKey)}</span>
                     </Link>
                   );
                 })}
@@ -291,14 +253,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
                   const Icon = item.icon;
                   const active = pathname === item.href;
                   return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMoreOpen(false)}
-                      className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs font-medium ${
-                        active ? 'bg-[#0A2259] text-white border-emerald-700' : 'bg-slate-50/80 text-slate-700 border-slate-200/80'
-                      }`}
-                    >
+                    <Link key={item.href} href={item.href} onClick={() => setMoreOpen(false)} className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs font-medium ${active ? 'bg-[#0A2259] text-white border-[#0A2259]' : 'bg-slate-50/80 text-slate-700 border-slate-200/80'}`}>
                       <Icon size={15} />
                       <span className="truncate">{t(item.labelKey)}</span>
                     </Link>
