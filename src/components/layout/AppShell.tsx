@@ -107,10 +107,10 @@ export function AppShell({ title, children }: { title: string; children: React.R
         key={item.href}
         href={item.href}
         className={`group flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium transition-all duration-150 ${
-          active ? 'bg-[#0A2259] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+          active ? 'bg-[#0A2259] text-white' : 'text-slate-600 hover:bg-slate-100'
         }`}
       >
-        <Icon size={17} className={`shrink-0 ${active ? 'text-sky-300 dark:text-emerald-300' : 'text-slate-400'}`} />
+        <Icon size={17} className={`shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
         {!collapsed && <span className="truncate">{t(item.labelKey)}</span>}
       </Link>
     );
@@ -166,36 +166,51 @@ export function AppShell({ title, children }: { title: string; children: React.R
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0">
-        <header className="h-14 lg:h-16 bg-white/95 border-b border-slate-200/80 px-3 sm:px-4 lg:px-6 flex items-center justify-between sticky top-0 z-20">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Link href="/dashboard" className="lg:hidden shrink-0">
-              <img src="/brand/finspace-emblem.png" alt="FinSpace" className="h-8 w-8 object-contain" />
-            </Link>
-            <div className="min-w-0">
-              <h1 className="text-sm lg:text-base font-bold text-[#0A2259] tracking-tight truncate">{title}</h1>
-              <p className="text-[11px] font-medium text-slate-500 truncate">{panelName}</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <button onClick={toggleTheme} className="p-2 rounded-lg border border-slate-200 text-[#0B5ED7] hover:bg-slate-50 active:scale-95" aria-label="Toggle Day/Night Mode">
-              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
-            <button onClick={() => setLang(lang === 'en' ? 'bn' : 'en')} className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-[#0A2259] hover:bg-slate-50 active:scale-95" aria-label="Switch Language">
-              <Languages size={14} />
-              <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
-            </button>
-            <Link href="/notifications" className="p-2 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="Notifications">
-              <Bell size={17} />
-            </Link>
-            {profile && (
-              <Link href="/profile" className="flex items-center gap-2 pl-1.5 pr-2 py-1 rounded-full bg-slate-100/80">
-                <span className="h-6 w-6 rounded-full bg-[#0A2259] text-white text-[10px] font-bold flex items-center justify-center">{initials}</span>
-                <span className="hidden sm:inline text-xs font-semibold text-slate-800">{profile.studentId}</span>
+        {/* Floating Pill Header (Matches Reference Screenshots) */}
+        <div className="sticky top-0 z-20 px-3 pt-2.5 lg:px-6 lg:pt-3">
+          <header className="h-14 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-sm px-3.5 sm:px-4 flex items-center justify-between max-w-6xl mx-auto">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Link href="/dashboard" className="lg:hidden shrink-0">
+                <img src="/brand/finspace-emblem.png" alt="FinSpace" className="h-8 w-8 object-contain" />
               </Link>
-            )}
-          </div>
-        </header>
+              <div className="min-w-0">
+                <h1 className="text-sm lg:text-base font-bold text-[#0A2259] tracking-tight truncate">{title}</h1>
+                <p className="text-[11px] font-medium text-slate-500 truncate">{panelName}</p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <button
+                onClick={toggleTheme}
+                className="h-9 w-9 rounded-full border border-slate-200 bg-slate-50 flex items-center justify-center text-amber-500 dark:text-amber-400 active:scale-95 transition-all"
+                aria-label="Toggle Day/Night Mode"
+              >
+                {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} className="text-violet-600" />}
+              </button>
+              <button
+                onClick={() => setLang(lang === 'en' ? 'bn' : 'en')}
+                className="inline-flex items-center gap-1 h-9 px-2.5 rounded-full border border-slate-200 bg-slate-50 text-[11px] font-semibold text-[#0A2259] active:scale-95 transition-all"
+                aria-label="Switch Language"
+              >
+                <Languages size={14} />
+                <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
+              </button>
+              <Link
+                href="/notifications"
+                className="h-9 w-9 rounded-full border border-slate-200 bg-slate-50 flex items-center justify-center text-slate-600"
+                aria-label="Notifications"
+              >
+                <Bell size={16} />
+              </Link>
+              {profile && (
+                <Link href="/profile" className="hidden sm:flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-slate-100/80 border border-slate-200">
+                  <span className="h-6 w-6 rounded-full bg-[#0A2259] text-white text-[10px] font-bold flex items-center justify-center">{initials}</span>
+                  <span className="text-xs font-semibold text-slate-800">{profile.studentId}</span>
+                </Link>
+              )}
+            </div>
+          </header>
+        </div>
 
         <main className="flex-1 p-4 lg:p-6 max-w-6xl w-full mx-auto animate-fs-in">{children}</main>
       </div>
