@@ -32,7 +32,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     const snap = await getDoc(doc(db, 'users', user.uid));
     if (snap.exists()) {
-      setProfile(snap.data() as UserProfile);
+      const data = snap.data() as UserProfile;
+      const tokenRes = await user.getIdTokenResult();
+      if (
+        tokenRes.claims.status !== data.status ||
+        tokenRes.claims.role !== data.role ||
+        tokenRes.claims.currentSemesterId !== data.currentSemesterId
+      ) {
+        await user.getIdToken(true);
+      }
+      setProfile(data);
     } else {
       setProfile(null);
     }
