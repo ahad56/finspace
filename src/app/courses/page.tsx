@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/lib/firebase-client';
+import { getSemesterLabel } from '@/lib/academic-options';
 
 interface CourseItem {
   id: string;
@@ -31,12 +32,12 @@ export default function CoursesPage() {
   }, [loading, firebaseUser, router]);
 
   useEffect(() => {
-    if (!profile?.batchId || profile.status !== 'active') return;
+    if (!profile?.currentSemesterId || profile.status !== 'active') return;
     (async () => {
       setFetching(true);
       try {
         const snap = await getDocs(
-          query(collection(db, 'courses'), where('batchId', '==', profile.batchId))
+          query(collection(db, 'courses'), where('semesterId', '==', profile.currentSemesterId))
         );
         setCourses(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CourseItem, 'id'>) })));
       } finally {
@@ -57,10 +58,10 @@ export default function CoursesPage() {
         <Card className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-bold text-[#0A2259]">
-              Batch {profile?.batchId} • Academic Courses
+              {getSemesterLabel(profile?.currentSemesterId)}
             </h2>
             <p className="text-xs text-slate-500">
-              Showing courses managed by FinSpace Admin
+              Department: {profile?.departmentId} • Managed by FinSpace Admin
             </p>
           </div>
           <div className="relative w-full sm:w-64">
@@ -85,7 +86,7 @@ export default function CoursesPage() {
             <EmptyState
               icon={<GraduationCap size={20} />}
               title="No courses found"
-              description="Courses added in FinSpace Admin for your batch will appear here."
+              description="Courses added in FinSpace Admin for your Year & Semester will appear here."
             />
           </Card>
         ) : (
@@ -103,7 +104,7 @@ export default function CoursesPage() {
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
                   <span>{c.teacherName || 'Instructor TBA'}</span>
-                  <span className="font-semibold text-[#0A2259]">{c.semesterId || 'Current'}</span>
+                  <span className="font-semibold text-[#0A2259]">{c.creditHours ?? 3} Credits</span>
                 </div>
               </Card>
             ))}
