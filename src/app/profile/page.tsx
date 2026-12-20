@@ -10,6 +10,7 @@ import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Primitives';
 import { useAuth } from '@/context/AuthContext';
 import { auth, db } from '@/lib/firebase-client';
+import { getSemesterLabel } from '@/lib/academic-options';
 
 export default function ProfilePage() {
   const { firebaseUser, profile, loading, refreshProfile } = useAuth();
@@ -70,27 +71,39 @@ export default function ProfilePage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 border border-slate-200/70 p-3.5 rounded-xl">
-          <div><span className="text-slate-400 block">Email</span><strong className="text-slate-800">{profile.email}</strong></div>
-          <div><span className="text-slate-400 block">Department</span><strong className="text-slate-800">{profile.departmentId}</strong></div>
-          <div><span className="text-slate-400 block">Batch</span><strong className="text-slate-800">{profile.batchId}</strong></div>
-          <div><span className="text-slate-400 block">Semester</span><strong className="text-slate-800">{profile.currentSemesterId}</strong></div>
+          <div>
+            <span className="text-slate-400 block">Email</span>
+            <strong className="text-slate-800">{profile.email}</strong>
+          </div>
+          <div>
+            <span className="text-slate-400 block">Department</span>
+            <strong className="text-slate-800">{profile.departmentId}</strong>
+          </div>
+          <div className="sm:col-span-2">
+            <span className="text-slate-400 block">Year &amp; Semester</span>
+            <strong className="text-slate-800">{getSemesterLabel(profile.currentSemesterId)}</strong>
+          </div>
         </div>
 
         <form onSubmit={handleUpdate} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Mobile Number (Editable)</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Mobile Number (Editable)
+            </label>
             <input
               value={mobile}
               onChange={(e) => setMobile(e.target.value)}
-              className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A2259]/20"
+              className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Preferred Language</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Preferred Language
+            </label>
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value as 'en' | 'bn')}
-              className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A2259]/20"
+              className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl"
             >
               <option value="en">English</option>
               <option value="bn">বাংলা (Bangla)</option>
@@ -102,10 +115,17 @@ export default function ProfilePage() {
             </div>
           )}
           <div className="flex flex-wrap gap-2.5">
-            <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0A2259] text-white text-xs font-semibold"
+            >
               <Save size={14} /> Save Changes
             </button>
-            <button type="button" onClick={handlePasswordReset} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            <button
+              type="button"
+              onClick={handlePasswordReset}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+            >
               <KeyRound size={14} /> Reset Password via Email
             </button>
           </div>
