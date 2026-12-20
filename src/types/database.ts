@@ -22,10 +22,9 @@ export interface UserProfile {
   photoURL?: string;
   role: UserRole;
   permissions: PermissionKey[];
-  assignedBatchIds?: string[];
+  assignedSemesterIds?: string[];
   universityId: string;
   departmentId: string;
-  batchId: string;
   academicYear: string;
   currentSemesterId: string;
   status: AccountStatus;
@@ -38,7 +37,7 @@ export interface TourDueItem {
   dueId: string;
   userId: string;
   studentId: string;
-  batchId: string;
+  semesterId: string;
   month: string;
   expectedAmount: number;
   paidAmount: number;
@@ -52,6 +51,7 @@ export interface TourTransactionItem {
   transactionId: string;
   userId: string;
   studentId: string;
+  semesterId: string;
   amount: number;
   type: 'contribution' | 'reversal' | 'adjustment';
   month: string;
