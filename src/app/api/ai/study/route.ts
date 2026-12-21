@@ -27,14 +27,25 @@ export async function POST(req: NextRequest) {
     const ai = new GoogleGenAI({ apiKey });
     const adminDb = getAdminDb();
     const actor = await requireActor(req);
-    const { prompt, courseId, materialId, mode, outputLanguage, userSolution, casePrompt } =
-      await req.json();
 
-    if (!prompt?.trim() && mode !== 'evaluate_case') {
-      return NextResponse.json({ error: 'Topic or question cannot be empty.' }, { status: 400 });
+    const {
+      prompt,
+      courseId,
+      materialId,
+      pastedMaterialText,
+      mode = 'visual_notes',
+      outputLanguage = 'mix',
+      marks = 10,
+      summaryType = 'Topic Summary',
+      studentAttempt = '',
+      sessionHistory = [],
+    } = await req.json();
+
+    if (!prompt?.trim()) {
+      return NextResponse.json({ error: 'Please enter a topic, question, or math problem.' }, { status: 400 });
     }
 
-    let courseTitle = 'General University Context';
+    let courseTitle = 'General University Subject';
     if (courseId) {
       const cSnap = await adminDb.doc(`courses/${courseId}`).get();
       if (cSnap.exists) courseTitle = `${cSnap.data()!.code} — ${cSnap.data()!.title}`;
@@ -48,159 +59,251 @@ export async function POST(req: NextRequest) {
       const textSnap = await adminDb.doc(`materials_text/${materialId}`).get();
       if (matSnap.exists && matSnap.data()!.extractionStatus === 'failed') {
         return NextResponse.json(
-          { error: `Document extraction failed for "${matSnap.data()!.title}".` },
+          { error: `Document extraction failed for "${matSnap.data()!.title}". You can paste an excerpt below instead.` },
           { status: 422 }
         );
       }
-      if (matSnap.exists && textSnap.exists) {
+      if (matSnap.exists) {
         const title = matSnap.data()!.title;
         availableSources.push(title);
-        const pages = (textSnap.data()!.pages ?? []) as { pageNumber: number; text: string }[];
-        teacherContext = pages
-          .slice(0, 12)
-          .map((p) => `[Source: ${title} | Page ${p.pageNumber}]\n${p.text}`)
-          .join('\n\n');
+        if (textSnap.exists) {
+          const pages = (textSnap.data()!.pages ?? []) as { pageNumber: number; text: string }[];
+          teacherContext = pages
+            .slice(0, 12)
+            .map((p) => `[Source: ${title} | Page ${p.pageNumber}]\n${p.text}`)
+            .join('\n\n');
+        } else if (matSnap.data()!.externalUrl) {
+          teacherContext = `[Source Title: ${title} | External Link: ${matSnap.data()!.externalUrl} — Note: full PDF text was not extracted on free tier unless pasted by student.]`;
+        }
       }
     }
 
-    const isEli10 = mode === 'eli10';
+    if (pastedMaterialText?.trim()) {
+      availableSources.push('Student-Selected Material Excerpt');
+      teacherContext = `${teacherContext}\n\n[Selected Material Excerpt]\n${pastedMaterialText.trim()}`.trim();
+    }
 
-    const langRule = isEli10
-      ? `ELI10 LANGUAGE RULE (STRICT):
-1. All teaching parts ("title", "analogy", "summary", "diagram", "steps", "takeaways", "examTip") MUST be written in super simple, everyday, child-friendly Bangla (বাংলা) — exactly like teaching a Class 2 or Class 3 student! Do NOT put English jargon or bracketed English words inside these Bangla explanation sections.
-2. ONLY "examAnswer.english" MUST be written strictly in pure, formal, academic ENGLISH (no Bangla words inside "examAnswer.english").
-3. Set "examAnswer.difficultWords" to [].`
-      : outputLanguage === 'bn'
-      ? `STRICT BANGLA ONLY RULE: Write ALL explanation sections (title, summary, analogy, diagram, steps, takeaways, examTip) in clear natural Bengali (বাংলা ভাষা). Only mathematical symbols and examAnswer.english use English.`
-      : outputLanguage === 'mix'
-      ? `STRICT BILINGUAL MIX RULE:
-1. For "analogy", "summary", "diagram", "steps", "takeaways", and "examTip": Explain clearly in natural Bangla (বাংলা), keeping essential technical terms in English inside brackets.
-2. For "examAnswer.english": Write a clean, formal 3-5 sentence exam-ready answer strictly in academic English.
-3. For "examAnswer.difficultWords": Give 4-5 hard English words from the exam answer with simple Bangla meanings.`
-      : `Write all content clearly in standard academic English.`;
+    const sessionContextText = Array.isArray(sessionHistory) && sessionHistory.length > 0
+      ? `RECENT SESSION CONTEXT:\n${sessionHistory
+          .slice(-4)
+          .map((h: { prompt: string; mode: string }) => `- Previous (${h.mode}): ${h.prompt}`)
+          .join('\n')}`
+      : '';
 
-    const langReminderTag = isEli10
-      ? '[CRITICAL: Explain like talking to a Class 2-3 child in super simple বাংলা with ৳1000/৳100 everyday examples! Then give pure ENGLISH ONLY in examAnswer.english!]'
-      : outputLanguage === 'bn'
-      ? '[Respond in natural বাংলা script]'
-      : outputLanguage === 'mix'
-      ? '[Explain in বাংলা + technical terms, plus English examAnswer]'
-      : '[Respond in English]';
+    const langInstruction =
+      outputLanguage === 'bn'
+        ? 'LANGUAGE: Write explanations strictly in natural, easy-to-understand Bengali (বাংলা). Preserve essential technical formulas/symbols.'
+        : outputLanguage === 'mix'
+        ? 'LANGUAGE (ENGLISH + BANGLA MIX): Explain clearly in natural Bengali (বাংলা) while keeping key academic/technical terminology in English (e.g. "Operating Expenses"), and write formal exam sections in clean English where specified.'
+        : 'LANGUAGE: Write strictly in clear, accurate academic English.';
 
     let systemInstruction = '';
-    let userContent = '';
 
-    if (mode === 'game_lab') {
-      systemInstruction = `
-You are FinSpace Interactive Concept Lab Architect. Do NOT create multiple-choice (MCQ) quizzes.
-Course Context: ${courseTitle}
-${langRule}
-
-Create a 3-stage thoughtful, theory & mathematical interactive learning game on the requested topic.
-Return ONLY a valid JSON object matching this EXACT schema (no markdown fences):
+    switch (mode) {
+      case 'visual_notes':
+        systemInstruction = `
+You are FinSpace AI in VISUALIZED NOTES mode.
+Course: ${courseTitle}
+${langInstruction}
+Transform the topic into flowcharts, mind-map branches, comparison tables (if applicable), and formulas.
+Return ONLY valid JSON matching:
 {
-  "conceptTitle": "Topic Name",
-  "coreInsight": "1-2 sentence intuition behind this concept",
-  "stage1_sequence": {
-    "instruction": "Arrange these steps in the correct logical/mathematical order",
-    "correctSteps": ["Step 1 text", "Step 2 text", "Step 3 text", "Step 4 text"],
-    "whyItMatters": "Explanation of why this logical chain works"
+  "modeType": "visual_notes",
+  "title": "Topic Title",
+  "definition": "Crisp 1-2 sentence core definition",
+  "diagram": {
+    "title": "Process / Concept Flowchart",
+    "nodes": [{ "label": "Node", "detail": "Short clear meaning" }]
   },
-  "stage2_simulator": {
-    "title": "Interactive Simulator Title",
-    "missionText": "Specific numerical/conceptual target goal for the student to achieve using the sliders",
+  "mindMap": [
+    { "branch": "Main Branch Name", "points": ["Sub-point 1", "Sub-point 2"] }
+  ],
+  "comparisonTable": {
+    "title": "Optional Comparison Title (or null)",
+    "headers": ["Aspect", "Concept A", "Concept B"],
+    "rows": [["Key Basis", "Detail A", "Detail B"]]
+  },
+  "formula": { "expression": "Formula or null", "variables": [{ "symbol": "X", "meaning": "Meaning" }] },
+  "takeaways": ["Key revision point 1", "Key revision point 2"]
+}`.trim();
+        break;
+
+      case 'eli10':
+        systemInstruction = `
+You are FinSpace AI in ELI10 EXPLANATION mode.
+Course: ${courseTitle}
+Explain like teaching a 10-year-old / Class 2-3 student in super simple, affectionate Bengali (বাংলা) with concrete Bangladeshi Taka examples (like ৳1000, ৳100, ৳500) BEFORE introducing academic terms gradually!
+Then provide a clean PURE ENGLISH Exam-Ready Answer at the end.
+Return ONLY valid JSON matching:
+{
+  "modeType": "eli10",
+  "title": "Simple Topic Title",
+  "story": "Start immediately with a super relatable everyday story (e.g. মনে করো তোমার কাছে ১,০০০ টাকা আছে...)",
+  "diagram": {
+    "title": "সহজ চিত্রের হিসাব",
+    "nodes": [{ "label": "ধাপ ১", "detail": "সহজ কথা বা টাকার হিসাব" }]
+  },
+  "steps": [{ "heading": "সহজ ধাপ", "detail": "ছোট ও সহজ ব্যাখ্যা", "example": "যেমন: ১,০০০ - ১০০ = ৯০০ টাকা" }],
+  "whatItMeans": "1. What it means (সহজ ভাষায় এর আসল মানে)",
+  "simpleExample": "2. A simple example (একটি পরিষ্কার ছোট উদাহরণ)",
+  "mostImportant": "3. The most important thing to remember (সবচেয়ে জরুরি যে কথাটা মনে রাখবে)",
+  "examAnswerEnglish": "Clean, formal academic English answer (3-5 sentences) ready to write in the university exam."
+}`.trim();
+        break;
+
+      case 'exam_ready':
+        systemInstruction = `
+You are FinSpace AI in EXAM READY ANSWER mode for ${marks} MARKS.
+Course: ${courseTitle}
+IMPORTANT: Strictly adapt depth and length for ${marks} Marks!
+- 2 Marks: Short, precise, 2-4 sentences, no fluff.
+- 5 Marks: Clear definition + 3-4 concise points.
+- 10 Marks: Introduction + 5-6 detailed headings/points + conclusion.
+- 15 Marks: Comprehensive, deep academic structure + formulas/examples + conclusion.
+${outputLanguage === 'bn' ? 'Write the exam answer in formal academic Bangla.' : 'Write strictly in formal academic English ready for a university answer script.'}
+Return ONLY valid JSON matching:
+{
+  "modeType": "exam_ready",
+  "title": "Question / Topic Heading",
+  "marks": ${Number(marks) || 10},
+  "introduction": "Formal definition / opening paragraph",
+  "sections": [{ "heading": "1. Point Heading", "points": ["Academic explanation point"] }],
+  "conclusion": "Concise formal conclusion (null for 2 marks)",
+  "keyTerms": ["Term 1", "Term 2"]
+}`.trim();
+        break;
+
+      case 'materials_based':
+        systemInstruction = `
+You are FinSpace AI in STRICT MATERIALS-BASED ANSWER mode.
+Course: ${courseTitle}
+${langInstruction}
+RULES:
+1. Treat ONLY the provided Material Context as primary authority. Preserve original terminology and definitions.
+2. NEVER invent document names, page numbers, or external facts.
+3. If the provided material context is empty or lacks the answer, set "foundInSource": false and clearly explain what is missing in "missingNotice".
+Return ONLY valid JSON matching:
+{
+  "modeType": "materials_based",
+  "title": "Topic from Material",
+  "sourceName": "Exact source name or 'No material text available'",
+  "foundInSource": true,
+  "missingNotice": "Explain if source text is missing or insufficient, else empty string",
+  "directAnswer": "Faithful explanation strictly reflecting the material",
+  "preservedTerms": [{ "term": "Original Term", "sourceMeaning": "Definition per lecturer/material" }],
+  "citations": ["Source Name / Page X (only if genuinely present in context)"]
+}`.trim();
+        break;
+
+      case 'smart_summary':
+        systemInstruction = `
+You are FinSpace AI in SMART SUMMARY mode (${summaryType}).
+Course: ${courseTitle}
+${langInstruction}
+Create a high-yield, non-repetitive revision summary preserving essential definitions, formulas, and examples.
+Return ONLY valid JSON matching:
+{
+  "modeType": "smart_summary",
+  "title": "Summary Title",
+  "summaryType": "${summaryType}",
+  "coreDefinitions": [{ "term": "Concept", "definition": "Essential definition" }],
+  "formulas": ["Formula 1 with short meaning"],
+  "keyPoints": ["Revision bullet 1", "Revision bullet 2", "Revision bullet 3"],
+  "examples": ["Relevant concise example"],
+  "examHighlights": ["Most likely exam focus area"]
+}`.trim();
+        break;
+
+      case 'math_solver':
+        systemInstruction = `
+You are FinSpace AI in MATHEMATICAL PROBLEM SOLVER mode.
+Course: ${courseTitle}
+${langInstruction}
+Follow ALL 7 quantitative steps without skipping essential algebra. Include proper units.
+${studentAttempt ? `The student also provided an attempt: "${studentAttempt}". Check it carefully and identify any exact mistake in "mistakeAnalysis".` : ''}
+Return ONLY valid JSON matching:
+{
+  "modeType": "math_solver",
+  "title": "Problem Title",
+  "given": [{ "symbol": "PV", "value": "৳10,000" }],
+  "toFind": "What needs to be calculated",
+  "formula": "Selected mathematical formula",
+  "whyFormula": "Why this formula applies here",
+  "substitution": "Formula with numbers substituted",
+  "calculations": [{ "step": "Step 1", "expression": "10000 × (1.10)^3", "result": "13,310" }],
+  "finalAnswer": "Clear final result with exact units",
+  "verification": "Quick sanity/logic verification of the result",
+  "mistakeAnalysis": ${studentAttempt ? '"Exact feedback on student attempt"' : 'null'}
+}`.trim();
+        break;
+
+      case 'interactive_sim':
+        systemInstruction = `
+You are FinSpace AI in INTERACTIVE GAME & SIMULATION mode.
+THIS IS NOT AN MCQ QUIZ! Build a real-world experiential simulation (e.g. Financial Manager, Commercial Bank, Economy, Math Optimization, or Statistics Lab).
+Course: ${courseTitle}
+${langInstruction}
+Return ONLY valid JSON matching:
+{
+  "modeType": "interactive_sim",
+  "conceptTitle": "Simulation Title",
+  "simType": "Real-Life Decision & Quantitative Model",
+  "role": "Your Role (e.g. Corporate Financial Manager)",
+  "objective": "Clear mission objective before starting",
+  "scenarioSetup": "Realistic setting and problem context",
+  "decisions": [
+    {
+      "id": "d1",
+      "prompt": "Decision challenge 1 (e.g. Choose capital allocation strategy)",
+      "options": [
+        { "label": "Choice A", "impactScore": 25, "outcomeSummary": "What happened & why", "theoryReason": "Underlying academic principle" },
+        { "label": "Choice B", "impactScore": 10, "outcomeSummary": "Consequence & tradeoff", "theoryReason": "Underlying academic principle" }
+      ]
+    },
+    {
+      "id": "d2",
+      "prompt": "Decision challenge 2 (risk/policy adjustment)",
+      "options": [
+        { "label": "Choice A", "impactScore": 25, "outcomeSummary": "Outcome explanation", "theoryReason": "Academic theory link" },
+        { "label": "Choice B", "impactScore": 15, "outcomeSummary": "Outcome explanation", "theoryReason": "Academic theory link" }
+      ]
+    }
+  ],
+  "simulator": {
+    "title": "Dynamic Variable Model",
+    "missionText": "Target goal to achieve by adjusting variables",
     "formula": "pv * (1 + r / 100) ^ n",
-    "outputLabel": "Future Value (FV)",
+    "outputLabel": "Simulated Result",
     "outputUnit": "৳",
-    "targetMin": 15000,
-    "targetMax": 25000,
+    "targetMin": 12000,
+    "targetMax": 22000,
     "variables": [
-      { "key": "pv", "label": "Present Value (PV)", "min": 1000, "max": 20000, "step": 500, "defaultVal": 5000, "unit": "৳" },
-      { "key": "r", "label": "Rate (r%)", "min": 2, "max": 20, "step": 1, "defaultVal": 8, "unit": "%" },
-      { "key": "n", "label": "Years (n)", "min": 1, "max": 15, "step": 1, "defaultVal": 5, "unit": "yr" }
-    ],
-    "insight": "How changing the variables impacts the result"
+      { "key": "pv", "label": "Initial Capital", "min": 2000, "max": 18000, "step": 500, "defaultVal": 6000, "unit": "৳" },
+      { "key": "r", "label": "Rate (%)", "min": 2, "max": 20, "step": 1, "defaultVal": 10, "unit": "%" },
+      { "key": "n", "label": "Periods", "min": 1, "max": 12, "step": 1, "defaultVal": 5, "unit": "yr" }
+    ]
   },
-  "stage3_case": {
-    "scenario": "A thoughtful open-ended theoretical or numerical problem (NO MCQ options)",
-    "hints": ["Hint 1: identify knowns", "Hint 2: formula or theory principle to apply"],
-    "idealExplanation": "Complete model answer / calculation"
+  "completionReport": {
+    "theoryExplanation": "Deep synthesis of the academic theory experienced",
+    "decisionPrinciples": ["Principle 1", "Principle 2"],
+    "keyFormulas": ["Key formula used"],
+    "learningRecap": "Concise memorable takeaway"
   }
 }
-IMPORTANT for stage2_simulator.formula: Use ONLY variable keys defined in variables[], numbers, and + - * / ^ ().
-`.trim();
-      userContent = teacherContext
-        ? `${langReminderTag}\nCONTEXT:\n${teacherContext}\n\nBuild an Interactive Concept Lab Game for: ${prompt}`
-        : `${langReminderTag}\nBuild an Interactive Concept Lab Game for: ${prompt}`;
-    } else if (mode === 'evaluate_case') {
-      systemInstruction = `
-You are FinSpace Academic Mentor evaluating a student's open-ended solution (NO MCQ).
-${langRule}
-Return ONLY valid JSON:
-{
-  "scoreOutOf10": 8,
-  "verdict": "Strong Reasoning / Partially Correct / Needs Review",
-  "feedback": "Constructive detailed feedback explaining what was right and what to improve",
-  "modelTakeaway": "Concise ideal logic or calculation"
-}
-`.trim();
-      userContent = `${langReminderTag}\nPROBLEM:\n${casePrompt}\n\nSTUDENT'S SOLUTION:\n${userSolution}`;
-    } else {
-      const eli10Rules = isEli10
-        ? `
-CLASS 2-3 CHILDLIKE STORYTELLING STYLE (MANDATORY FOR ELI10):
-- Imagine explaining this to an 8-year-old child sitting right next to you.
-- Start "analogy" directly with: "মনে করো তোমার কাছে ১,০০০ টাকা আছে..." (or a super playful story with small Bangladeshi Taka amounts like ৳১,০০০, ৳১০০, ৳২০০, ৳৫০০).
-- Walk through every single rupee/taka spent and left over in warm, conversational Bangla ("এখন দেখো, তুমি এখান থেকে ১০০ টাকা খরচ করলে... তাহলে তোমার হাতে বাকি থাকল...").
-- Keep every node in "diagram" and every step in "steps" strictly in easy, affectionate Bangla using those exact small numbers from the story—zero textbook jargon!
-- Then in "examAnswer.english", switch cleanly to a sharp, high-scoring university Exam-Ready Answer in PURE ENGLISH ONLY (4-6 clear academic sentences ready to write in an exam).
-`
-        : '';
+CRITICAL for simulator.formula: Use ONLY keys in variables[], numbers, and + - * / ^ (). Make targetMin..targetMax achievable!`.trim();
+        break;
 
-      systemInstruction = `
-You are FinSpace Visual Academic Architect. Never reply with plain unstructured walls of text.
-Course Context: ${courseTitle}
-Task Mode: ${mode ?? 'ask'}
-${eli10Rules}
-${langRule}
-
-Return ONLY a valid JSON object matching this EXACT schema (no markdown fences):
-{
-  "title": "Clear Topic Heading",
-  "analogy": "Concrete everyday story starting with simple Taka numbers",
-  "summary": "2-3 crystal-clear simple sentences summarizing the core idea",
-  "diagram": {
-    "type": "flow",
-    "title": "চিত্রের মাধ্যমে সহজ হিসাব / Visual Flow",
-    "nodes": [
-      { "label": "ধাপ ১", "detail": "সহজ কথা বা টাকার হিসাব" },
-      { "label": "ধাপ ২", "detail": "সহজ কথা বা টাকার হিসাব" },
-      { "label": "ধাপ ৩", "detail": "সহজ কথা বা টাকার হিসাব" },
-      { "label": "ধাপ ৪", "detail": "সহজ কথা বা টাকার হিসাব" }
-    ]
-  },
-  "formula": {
-    "expression": "Optional formula string e.g. EBIT = Revenue - Operating Expenses, or null if pure theory",
-    "variables": [
-      { "symbol": "Revenue", "meaning": "মোট বিক্রি করে পাওয়া টাকা" }
-    ]
-  },
-  "steps": [
-    { "heading": "ধাপ ১", "detail": "গল্পের মতো করে সহজ ব্যাখ্যা", "example": "যেমন: ১,০০০ - ১০০ = ৯০০ টাকা" }
-  ],
-  "examAnswer": {
-    "english": "A crisp, formal, 4-6 sentence Exam-Ready Answer strictly in pure academic English.",
-    "difficultWords": []
-  },
-  "takeaways": ["সহজ মূল কথা ১", "সহজ মূল কথা ২", "সহজ মূল কথা ৩"],
-  "examTip": "পরীক্ষায় মনে রাখার সহজ কৌশল"
-}
-Note: Prioritize Teacher-Uploaded Material Context when provided. Never invent fake file names or page numbers.
-`.trim();
-      userContent = teacherContext
-        ? `${langReminderTag}\nTEACHER-UPLOADED MATERIAL:\n${teacherContext}\n\nSTUDENT REQUEST:\n${prompt}`
-        : `${langReminderTag}\nSTUDENT REQUEST:\n${prompt}`;
+      default:
+        systemInstruction = `You are FinSpace AI. ${langInstruction} Return JSON with modeType:"visual_notes", title, definition, takeaways.`;
     }
+
+    const userParts = [
+      sessionContextText,
+      teacherContext ? `SELECTED ACADEMIC MATERIAL:\n${teacherContext}` : '',
+      `STUDENT INPUT:\n${prompt}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
 
     let rawText = '';
     let lastErr: unknown = null;
@@ -209,7 +312,7 @@ Note: Prioritize Teacher-Uploaded Material Context when provided. Never invent f
       try {
         const response = await ai.models.generateContent({
           model: modelName,
-          contents: userContent,
+          contents: userParts,
           config: { systemInstruction },
         });
         rawText = response.text ?? '';
@@ -223,56 +326,28 @@ Note: Prioritize Teacher-Uploaded Material Context when provided. Never invent f
       throw lastErr instanceof Error ? lastErr : new Error('Unable to generate response.');
     }
 
-    if (mode === 'game_lab') {
-      const lab = extractJson(rawText);
-      await adminDb.collection('ai_history').add({
-        userId: actor.uid,
-        courseId: courseId ?? null,
-        mode: 'game_lab',
-        prompt: prompt.trim(),
-        answer: JSON.stringify({
-          title: `Concept Lab: ${prompt.trim()}`,
-          summary: 'Interactive 3-Stage Concept Simulation & Case Challenge completed.',
-        }),
-        sourcesUsed: availableSources,
-        createdAt: FieldValue.serverTimestamp(),
-      });
-      return NextResponse.json({ lab, sourcesUsed: availableSources });
-    }
-
-    if (mode === 'evaluate_case') {
-      const evaluation = extractJson(rawText);
-      return NextResponse.json({ evaluation });
-    }
-
-    let structuredPayload: unknown = null;
+    let parsed: Record<string, unknown>;
     try {
-      structuredPayload = extractJson(rawText);
+      parsed = extractJson(rawText) as Record<string, unknown>;
     } catch {
-      structuredPayload = {
-        title: prompt.trim(),
-        summary: rawText,
-        analogy: '',
-        steps: [],
-        takeaways: [],
-        examTip: '',
-      };
+      parsed = { modeType: 'fallback', title: prompt.trim(), rawText };
     }
-
-    const serialized = JSON.stringify(structuredPayload);
 
     await adminDb.collection('ai_history').add({
       userId: actor.uid,
       courseId: courseId ?? null,
       materialId: materialId ?? null,
-      mode: mode ?? 'ask',
+      mode,
       prompt: prompt.trim(),
-      answer: serialized,
+      answer: JSON.stringify(parsed),
       sourcesUsed: availableSources,
       createdAt: FieldValue.serverTimestamp(),
     });
 
-    return NextResponse.json({ structured: structuredPayload, sourcesUsed: availableSources });
+    return NextResponse.json({
+      result: parsed,
+      sourcesUsed: availableSources,
+    });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'FinSpace AI error.';
     return NextResponse.json({ error: msg }, { status: msg === 'UNAUTHORIZED' ? 401 : 500 });
