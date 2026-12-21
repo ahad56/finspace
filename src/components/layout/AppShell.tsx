@@ -101,6 +101,19 @@ export function AppShell({ title, children }: { title: string; children: React.R
     router.replace('/login');
   };
 
+  const renderAvatar = (sizeClass: string, textSize: string) =>
+    profile?.photoURL ? (
+      <img
+        src={profile.photoURL}
+        alt={profile.fullName}
+        className={`${sizeClass} rounded-full object-cover shrink-0 border border-slate-200 dark:border-white/15`}
+      />
+    ) : (
+      <span className={`${sizeClass} rounded-full bg-[#0A2259] text-white ${textSize} font-bold flex items-center justify-center shrink-0`}>
+        {initials}
+      </span>
+    );
+
   const renderNavItem = (item: NavEntry) => {
     const Icon = item.icon;
     const active = pathname === item.href;
@@ -152,13 +165,13 @@ export function AppShell({ title, children }: { title: string; children: React.R
 
         <div className="p-3 border-t border-slate-200/80 space-y-2">
           {!collapsed && profile && (
-            <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200/70">
-              <div className="h-8 w-8 rounded-full bg-[#0A2259] text-white text-xs font-semibold flex items-center justify-center shrink-0">{initials}</div>
+            <Link href="/profile" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200/70 hover:border-[#6D4AFF]/40">
+              {renderAvatar('h-8 w-8', 'text-xs')}
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-slate-800 truncate">{profile.fullName}</p>
                 <p className="text-[11px] text-slate-500 truncate">{profile.studentId}</p>
               </div>
-            </div>
+            </Link>
           )}
           <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30">
             <LogOut size={17} />
@@ -204,9 +217,13 @@ export function AppShell({ title, children }: { title: string; children: React.R
                 <Bell size={16} />
               </Link>
               {profile && (
-                <Link href="/profile" className="hidden sm:flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-slate-100/80 border border-slate-200">
-                  <span className="h-6 w-6 rounded-full bg-[#0A2259] text-white text-[10px] font-bold flex items-center justify-center">{initials}</span>
-                  <span className="text-xs font-semibold text-slate-800">{profile.studentId}</span>
+                <Link
+                  href="/profile"
+                  className="flex items-center gap-2 p-1 sm:pl-1.5 sm:pr-2.5 rounded-full bg-slate-100/80 border border-slate-200"
+                  aria-label="My Profile"
+                >
+                  {renderAvatar('h-7 w-7 sm:h-6 sm:w-6', 'text-[10px]')}
+                  <span className="hidden sm:inline text-xs font-semibold text-slate-800">{profile.studentId}</span>
                 </Link>
               )}
             </div>
@@ -216,7 +233,6 @@ export function AppShell({ title, children }: { title: string; children: React.R
         <main className="flex-1 min-w-0 p-3 sm:p-4 lg:p-6 max-w-6xl w-full mx-auto animate-fs-in">{children}</main>
       </div>
 
-      {/* Fixed 5-tab Mobile Bottom Nav with strict min-w-0 */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 w-full bg-white border-t border-slate-200/90 z-30 grid grid-cols-5 h-16 shadow-md">
         {BOTTOM_NAV.map((item) => {
           const Icon = item.icon;
