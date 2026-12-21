@@ -63,25 +63,23 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const isEli10 = mode === 'eli10';
+
     const langRule =
       outputLanguage === 'bn'
-        ? `STRICT BANGLA ONLY RULE: Even if the user asked in English, write EVERY title, summary, analogy, diagram node, step, takeaway, and examTip in clear natural Bangla (বাংলা ভাষা). Only math symbols stay in English.`
-        : outputLanguage === 'mix'
-        ? `STRICT BILINGUAL MIX RULE (MANDATORY):
-You MUST include BOTH crisp English AND natural Bengali Unicode script (বাংলা) in EVERY text field!
-Format every field clearly like:
-- title: "EBIT — Earnings Before Interest & Taxes (সুদ ও কর পূর্ববর্তী আয়)"
-- summary: "English: ... | বাংলা: ..."
-- analogy: "English story... | বাংলা: সহজ গল্পের উদাহরণ..."
-- steps/nodes/takeaways/examTip: Write the key point in English, followed immediately by "| বাংলা: ..." explaining it warmly and clearly!
-NEVER skip the বাংলা explanation in ANY field.`
-        : `Write all content clearly in standard academic English.`;
+        ? `STRICT BANGLA ONLY RULE: Write ALL explanation sections (title, summary, analogy, diagram, steps, takeaways, examTip) in clear natural Bengali (বাংলা ভাষা). Only mathematical symbols and examAnswer.english use English.`
+        : outputLanguage === 'mix' || isEli10
+        ? `STRICT BANGLA-FIRST + ENGLISH EXAM ANSWER RULE:
+1. For "analogy", "summary", "diagram", "steps", "takeaways", and "examTip": Explain warmly and clearly in NATURAL BANGLA (বাংলা), keeping ONLY essential technical terms in English inside brackets (like: "মোট বিক্রি (Revenue)", "পরিচালন খরচ (Operating Expenses)", "EBIT").
+2. For "examAnswer.english": Write a clean, formal, exam-ready 3-5 sentence answer strictly in academic ENGLISH so the student can memorize/write it in the university exam!
+3. For "examAnswer.difficultWords": Pick 4-6 difficult/important English words or phrases used in "examAnswer.english" and provide their exact simple Bangla meanings ("word": "...", "meaningBn": "...").`
+        : `Write all content in clear academic English, with "examAnswer.english" as a formal exam-ready paragraph and "examAnswer.difficultWords" listing key terms and simple definitions.`;
 
     const langReminderTag =
       outputLanguage === 'bn'
-        ? '[Respond strictly in বাংলা script]'
-        : outputLanguage === 'mix'
-        ? '[CRITICAL: Every single field MUST contain BOTH English AND বাংলা Unicode explanation!]'
+        ? '[Explain in natural বাংলা; keep examAnswer.english clear]'
+        : outputLanguage === 'mix' || isEli10
+        ? '[CRITICAL: Explain concept warmly in বাংলা with key English terms, AND provide formal English examAnswer + Bangla meanings for hard English words!]'
         : '[Respond in English]';
 
     let systemInstruction = '';
@@ -94,7 +92,7 @@ Course Context: ${courseTitle}
 ${langRule}
 
 Create a 3-stage thoughtful, theory & mathematical interactive learning game on the requested topic.
-Return ONLY a valid JSON object matching this EXACT schema (no markdown fences, no extra text):
+Return ONLY a valid JSON object matching this EXACT schema (no markdown fences):
 {
   "conceptTitle": "Topic Name",
   "coreInsight": "1-2 sentence intuition behind this concept",
@@ -143,16 +141,16 @@ Return ONLY valid JSON:
 `.trim();
       userContent = `${langReminderTag}\nPROBLEM:\n${casePrompt}\n\nSTUDENT'S SOLUTION:\n${userSolution}`;
     } else {
-      const eli10Rules =
-        mode === 'eli10'
-          ? `
-ELI10 METHOD (Explain Like I'm 10 — STORY & EXAMPLE FIRST):
-1. Do NOT start with dry textbook jargon!
-2. In "analogy", tell a vivid, relatable everyday story with real numbers (like running a small juice stall, lemonade stand, or pocket money) that mirrors the exact concept step-by-step.
-3. In "diagram", show the visual story flow with concrete numbers (e.g., Node 1: "Sold Juice ৳1,000" -> Node 2: "Paid Lemons & Rent -৳600" -> Node 3: "Leftover Profit = ৳400 (EBIT!)" -> Node 4: "Later pay Bank Interest & Tax").
-4. In "steps", walk slowly from the simple story -> to the real numbers -> and finally connect it to the university exam definition & formula!
+      const eli10Rules = isEli10
+        ? `
+ELI10 METHOD (Explain Like I'm 10 — STORY FIRST IN BANGLA, THEN EXAM ANSWER):
+1. Do NOT open with dry textbook jargon!
+2. In "analogy", start with a warm, super relatable real-life story with easy numbers (e.g., running a small tea/juice stall or shop: বিক্রি ১,০০০ টাকা, খরচ ৬০০ টাকা, হাতে রইল ৪০০ টাকা — সুদ আর ট্যাক্স দেওয়ার আগে এটাই EBIT!).
+3. In "diagram", show the visual story step-by-step with numbers.
+4. In "steps", build gently from that everyday story up to the real academic concept & formula.
+5. Finally, fill "examAnswer" with a crisp university-standard English answer + Bangla meanings of the hard English terms!
 `
-          : '';
+        : '';
 
       systemInstruction = `
 You are FinSpace Visual Academic Architect. Never reply with plain unstructured walls of text.
@@ -163,30 +161,37 @@ ${langRule}
 
 Return ONLY a valid JSON object matching this EXACT schema (no markdown fences):
 {
-  "title": "Clear Topic Heading",
-  "summary": "2-3 warm, super clear sentences explaining the core idea simply",
-  "analogy": "A concrete real-world story or everyday example with simple numbers so anyone understands immediately",
+  "title": "Topic Heading (English + Bangla)",
+  "analogy": "Warm real-world story or everyday example with simple numbers",
+  "summary": "2-3 clear sentences summarizing the core idea",
   "diagram": {
     "type": "flow",
-    "title": "Visual Step-by-Step Flow Diagram",
+    "title": "Visual Flow Diagram",
     "nodes": [
-      { "label": "Step 1 Title", "detail": "Short clear meaning or number" },
-      { "label": "Step 2 Title", "detail": "Short clear meaning or number" },
-      { "label": "Step 3 Title", "detail": "Short clear meaning or number" },
-      { "label": "Step 4 Title", "detail": "Short clear meaning or number" }
+      { "label": "Step 1", "detail": "Short meaning or number" },
+      { "label": "Step 2", "detail": "Short meaning or number" },
+      { "label": "Step 3", "detail": "Short meaning or number" },
+      { "label": "Step 4", "detail": "Short meaning or number" }
     ]
   },
   "formula": {
-    "expression": "Optional formula string e.g. EBIT = Revenue - Operating Expenses, or null if pure theory",
+    "expression": "Optional formula e.g. EBIT = Revenue - Operating Expenses, or null if pure theory",
     "variables": [
-      { "symbol": "Revenue", "meaning": "Total sales income before expenses" }
+      { "symbol": "Revenue", "meaning": "মোট বিক্রয় আয় (Total sales income)" }
     ]
   },
   "steps": [
-    { "heading": "Gradual Step 1", "detail": "Clear easy-to-follow explanation building from the example", "example": "Concrete number example or mini-calculation" }
+    { "heading": "Step 1 Title", "detail": "Easy step-by-step explanation", "example": "Concrete number example" }
   ],
+  "examAnswer": {
+    "english": "A crisp, formal, 3-5 sentence Exam-Ready Answer in academic English.",
+    "difficultWords": [
+      { "word": "Operating Expenses", "meaningBn": "পরিচালন খরচ (দোকান বা ব্যবসা চালানোর দৈনন্দিন খরচ)" },
+      { "word": "Obligation", "meaningBn": "বাধ্যবাধকতা বা দেনা" }
+    ]
+  },
   "takeaways": ["Key point 1", "Key point 2", "Key point 3"],
-  "examTip": "Important exam-hall tip or common mistake to avoid"
+  "examTip": "Important exam-hall tip"
 }
 Note: Prioritize Teacher-Uploaded Material Context when provided. Never invent fake file names or page numbers.
 `.trim();
