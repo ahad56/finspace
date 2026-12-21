@@ -65,22 +65,27 @@ export async function POST(req: NextRequest) {
 
     const isEli10 = mode === 'eli10';
 
-    const langRule =
-      outputLanguage === 'bn'
-        ? `STRICT BANGLA ONLY RULE: Write ALL explanation sections (title, summary, analogy, diagram, steps, takeaways, examTip) in clear natural Bengali (বাংলা ভাষা). Only mathematical symbols and examAnswer.english use English.`
-        : outputLanguage === 'mix' || isEli10
-        ? `STRICT BANGLA-FIRST + ENGLISH EXAM ANSWER RULE:
-1. For "analogy", "summary", "diagram", "steps", "takeaways", and "examTip": Explain warmly and clearly in NATURAL BANGLA (বাংলা), keeping ONLY essential technical terms in English inside brackets (like: "মোট বিক্রি (Revenue)", "পরিচালন খরচ (Operating Expenses)", "EBIT").
-2. For "examAnswer.english": Write a clean, formal, exam-ready 3-5 sentence answer strictly in academic ENGLISH so the student can memorize/write it in the university exam!
-3. For "examAnswer.difficultWords": Pick 4-6 difficult/important English words or phrases used in "examAnswer.english" and provide their exact simple Bangla meanings ("word": "...", "meaningBn": "...").`
-        : `Write all content in clear academic English, with "examAnswer.english" as a formal exam-ready paragraph and "examAnswer.difficultWords" listing key terms and simple definitions.`;
+    const langRule = isEli10
+      ? `ELI10 LANGUAGE RULE (STRICT):
+1. All teaching parts ("title", "analogy", "summary", "diagram", "steps", "takeaways", "examTip") MUST be written in super simple, everyday, child-friendly Bangla (বাংলা) — exactly like teaching a Class 2 or Class 3 student! Do NOT put English jargon or bracketed English words inside these Bangla explanation sections.
+2. ONLY "examAnswer.english" MUST be written strictly in pure, formal, academic ENGLISH (no Bangla words inside "examAnswer.english").
+3. Set "examAnswer.difficultWords" to [].`
+      : outputLanguage === 'bn'
+      ? `STRICT BANGLA ONLY RULE: Write ALL explanation sections (title, summary, analogy, diagram, steps, takeaways, examTip) in clear natural Bengali (বাংলা ভাষা). Only mathematical symbols and examAnswer.english use English.`
+      : outputLanguage === 'mix'
+      ? `STRICT BILINGUAL MIX RULE:
+1. For "analogy", "summary", "diagram", "steps", "takeaways", and "examTip": Explain clearly in natural Bangla (বাংলা), keeping essential technical terms in English inside brackets.
+2. For "examAnswer.english": Write a clean, formal 3-5 sentence exam-ready answer strictly in academic English.
+3. For "examAnswer.difficultWords": Give 4-5 hard English words from the exam answer with simple Bangla meanings.`
+      : `Write all content clearly in standard academic English.`;
 
-    const langReminderTag =
-      outputLanguage === 'bn'
-        ? '[Explain in natural বাংলা; keep examAnswer.english clear]'
-        : outputLanguage === 'mix' || isEli10
-        ? '[CRITICAL: Explain concept warmly in বাংলা with key English terms, AND provide formal English examAnswer + Bangla meanings for hard English words!]'
-        : '[Respond in English]';
+    const langReminderTag = isEli10
+      ? '[CRITICAL: Explain like talking to a Class 2-3 child in super simple বাংলা with ৳1000/৳100 everyday examples! Then give pure ENGLISH ONLY in examAnswer.english!]'
+      : outputLanguage === 'bn'
+      ? '[Respond in natural বাংলা script]'
+      : outputLanguage === 'mix'
+      ? '[Explain in বাংলা + technical terms, plus English examAnswer]'
+      : '[Respond in English]';
 
     let systemInstruction = '';
     let userContent = '';
@@ -143,12 +148,12 @@ Return ONLY valid JSON:
     } else {
       const eli10Rules = isEli10
         ? `
-ELI10 METHOD (Explain Like I'm 10 — STORY FIRST IN BANGLA, THEN EXAM ANSWER):
-1. Do NOT open with dry textbook jargon!
-2. In "analogy", start with a warm, super relatable real-life story with easy numbers (e.g., running a small tea/juice stall or shop: বিক্রি ১,০০০ টাকা, খরচ ৬০০ টাকা, হাতে রইল ৪০০ টাকা — সুদ আর ট্যাক্স দেওয়ার আগে এটাই EBIT!).
-3. In "diagram", show the visual story step-by-step with numbers.
-4. In "steps", build gently from that everyday story up to the real academic concept & formula.
-5. Finally, fill "examAnswer" with a crisp university-standard English answer + Bangla meanings of the hard English terms!
+CLASS 2-3 CHILDLIKE STORYTELLING STYLE (MANDATORY FOR ELI10):
+- Imagine explaining this to an 8-year-old child sitting right next to you.
+- Start "analogy" directly with: "মনে করো তোমার কাছে ১,০০০ টাকা আছে..." (or a super playful story with small Bangladeshi Taka amounts like ৳১,০০০, ৳১০০, ৳২০০, ৳৫০০).
+- Walk through every single rupee/taka spent and left over in warm, conversational Bangla ("এখন দেখো, তুমি এখান থেকে ১০০ টাকা খরচ করলে... তাহলে তোমার হাতে বাকি থাকল...").
+- Keep every node in "diagram" and every step in "steps" strictly in easy, affectionate Bangla using those exact small numbers from the story—zero textbook jargon!
+- Then in "examAnswer.english", switch cleanly to a sharp, high-scoring university Exam-Ready Answer in PURE ENGLISH ONLY (4-6 clear academic sentences ready to write in an exam).
 `
         : '';
 
@@ -161,37 +166,34 @@ ${langRule}
 
 Return ONLY a valid JSON object matching this EXACT schema (no markdown fences):
 {
-  "title": "Topic Heading (English + Bangla)",
-  "analogy": "Warm real-world story or everyday example with simple numbers",
-  "summary": "2-3 clear sentences summarizing the core idea",
+  "title": "Clear Topic Heading",
+  "analogy": "Concrete everyday story starting with simple Taka numbers",
+  "summary": "2-3 crystal-clear simple sentences summarizing the core idea",
   "diagram": {
     "type": "flow",
-    "title": "Visual Flow Diagram",
+    "title": "চিত্রের মাধ্যমে সহজ হিসাব / Visual Flow",
     "nodes": [
-      { "label": "Step 1", "detail": "Short meaning or number" },
-      { "label": "Step 2", "detail": "Short meaning or number" },
-      { "label": "Step 3", "detail": "Short meaning or number" },
-      { "label": "Step 4", "detail": "Short meaning or number" }
+      { "label": "ধাপ ১", "detail": "সহজ কথা বা টাকার হিসাব" },
+      { "label": "ধাপ ২", "detail": "সহজ কথা বা টাকার হিসাব" },
+      { "label": "ধাপ ৩", "detail": "সহজ কথা বা টাকার হিসাব" },
+      { "label": "ধাপ ৪", "detail": "সহজ কথা বা টাকার হিসাব" }
     ]
   },
   "formula": {
-    "expression": "Optional formula e.g. EBIT = Revenue - Operating Expenses, or null if pure theory",
+    "expression": "Optional formula string e.g. EBIT = Revenue - Operating Expenses, or null if pure theory",
     "variables": [
-      { "symbol": "Revenue", "meaning": "মোট বিক্রয় আয় (Total sales income)" }
+      { "symbol": "Revenue", "meaning": "মোট বিক্রি করে পাওয়া টাকা" }
     ]
   },
   "steps": [
-    { "heading": "Step 1 Title", "detail": "Easy step-by-step explanation", "example": "Concrete number example" }
+    { "heading": "ধাপ ১", "detail": "গল্পের মতো করে সহজ ব্যাখ্যা", "example": "যেমন: ১,০০০ - ১০০ = ৯০০ টাকা" }
   ],
   "examAnswer": {
-    "english": "A crisp, formal, 3-5 sentence Exam-Ready Answer in academic English.",
-    "difficultWords": [
-      { "word": "Operating Expenses", "meaningBn": "পরিচালন খরচ (দোকান বা ব্যবসা চালানোর দৈনন্দিন খরচ)" },
-      { "word": "Obligation", "meaningBn": "বাধ্যবাধকতা বা দেনা" }
-    ]
+    "english": "A crisp, formal, 4-6 sentence Exam-Ready Answer strictly in pure academic English.",
+    "difficultWords": []
   },
-  "takeaways": ["Key point 1", "Key point 2", "Key point 3"],
-  "examTip": "Important exam-hall tip"
+  "takeaways": ["সহজ মূল কথা ১", "সহজ মূল কথা ২", "সহজ মূল কথা ৩"],
+  "examTip": "পরীক্ষায় মনে রাখার সহজ কৌশল"
 }
 Note: Prioritize Teacher-Uploaded Material Context when provided. Never invent fake file names or page numbers.
 `.trim();
