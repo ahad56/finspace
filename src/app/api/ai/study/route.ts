@@ -30,7 +30,7 @@ function selectRelevantPages(
 
   const scored = pages.map((p, idx) => {
     const lower = p.text.toLowerCase();
-    let score = idx < 2 ? 1 : 0; // slight boost to intro pages
+    let score = idx < 2 ? 1 : 0;
     for (const kw of keywords) {
       if (lower.includes(kw)) score += 3;
     }
@@ -98,7 +98,6 @@ export async function POST(req: NextRequest) {
         const mat = matSnap.data()!;
         const title = mat.title;
 
-        // If not yet indexed, try live extraction once from public link!
         if (!textSnap.exists && mat.externalUrl) {
           try {
             const directUrl = toDirectDriveUrl(mat.externalUrl);
@@ -139,7 +138,7 @@ export async function POST(req: NextRequest) {
               }
             }
           } catch {
-            // Live fetch failed (e.g. private Drive link) -> handled below cleanly
+            // Live fetch failed -> handled below
           }
         }
 
@@ -176,27 +175,26 @@ export async function POST(req: NextRequest) {
 
     const langInstruction =
       outputLanguage === 'bn'
-        ? 'LANGUAGE: Write explanations strictly in natural, easy-to-understand Bengali (বাংলা). Preserve essential technical formulas/symbols.'
+        ? 'LANGUAGE: Write explanations strictly in crisp, natural Bengali (বাংলা). Preserve mathematical symbols/formulas in standard English notation.'
         : outputLanguage === 'mix'
-        ? 'LANGUAGE (ENGLISH + BANGLA MIX): Explain clearly in natural Bengali (বাংলা) while keeping key academic/technical terminology in English, and write formal exam sections in clean English where specified.'
-        : 'LANGUAGE: Write strictly in clear, accurate academic English.';
+        ? 'LANGUAGE (ENGLISH + BANGLA MIX): Keep explanations concise in Bengali (বাংলা) while keeping technical/math symbols and exam statements crisp.'
+        : 'LANGUAGE: Write strictly in clear, concise academic English.';
 
     let systemInstruction = '';
 
     switch (mode) {
       case 'visual_notes':
         systemInstruction = `
-You are FinSpace AI in VISUALIZED NOTES mode.
+You are FinSpace AI in VISUALIZED NOTES mode. Keep every line concise and crisp (mobile-friendly, no bloated text).
 Course: ${courseTitle}
 ${langInstruction}
-Transform the topic into flowcharts, mind-map branches, comparison tables (if applicable), and formulas.
 Return ONLY valid JSON matching:
 {
   "modeType": "visual_notes",
   "title": "Topic Title",
-  "definition": "Crisp 1-2 sentence core definition",
-  "diagram": { "title": "Process / Concept Flowchart", "nodes": [{ "label": "Node", "detail": "Short clear meaning" }] },
-  "mindMap": [{ "branch": "Main Branch Name", "points": ["Sub-point 1", "Sub-point 2"] }],
+  "definition": "Crisp 1-2 sentence definition",
+  "diagram": { "title": "Process / Concept Flow", "nodes": [{ "label": "Node", "detail": "Short 1-line meaning" }] },
+  "mindMap": [{ "branch": "Main Branch", "points": ["Concise point 1", "Concise point 2"] }],
   "comparisonTable": { "title": "Optional Comparison Title (or null)", "headers": ["Aspect", "Concept A", "Concept B"], "rows": [["Key Basis", "Detail A", "Detail B"]] },
   "formula": { "expression": "Formula or null", "variables": [{ "symbol": "X", "meaning": "Meaning" }] },
   "takeaways": ["Key revision point 1", "Key revision point 2"]
@@ -207,19 +205,19 @@ Return ONLY valid JSON matching:
         systemInstruction = `
 You are FinSpace AI in ELI10 EXPLANATION mode.
 Course: ${courseTitle}
-Explain like teaching a 10-year-old / Class 2-3 student in super simple, affectionate Bengali (বাংলা) with concrete Bangladeshi Taka examples (like ৳1000, ৳100, ৳500) BEFORE introducing academic terms gradually!
-Then provide a clean PURE ENGLISH Exam-Ready Answer at the end.
+Explain like teaching a Class 2-3 child in super simple, crisp Bengali (বাংলা) using short everyday Bangladeshi Taka examples (৳1,000, ৳100, ৳500)—avoiding long paragraphs!
+Then give a clean PURE ENGLISH Exam-Ready Answer at the end.
 Return ONLY valid JSON matching:
 {
   "modeType": "eli10",
   "title": "Simple Topic Title",
-  "story": "Start immediately with a super relatable everyday story (e.g. মনে করো তোমার কাছে ১,০০০ টাকা আছে...)",
-  "diagram": { "title": "সহজ চিত্রের হিসাব", "nodes": [{ "label": "ধাপ ১", "detail": "সহজ কথা বা টাকার হিসাব" }] },
-  "steps": [{ "heading": "সহজ ধাপ", "detail": "ছোট ও সহজ ব্যাখ্যা", "example": "যেমন: ১,০০০ - ১০০ = ৯০০ টাকা" }],
-  "whatItMeans": "1. What it means (সহজ ভাষায় এর আসল মানে)",
-  "simpleExample": "2. A simple example (একটি পরিষ্কার ছোট উদাহরণ)",
-  "mostImportant": "3. The most important thing to remember (সবচেয়ে জরুরি যে কথাটা মনে রাখবে)",
-  "examAnswerEnglish": "Clean, formal academic English answer (3-5 sentences) ready to write in the university exam."
+  "story": "Short, vivid everyday story starting with e.g. মনে করো তোমার কাছে ১,০০০ টাকা আছে...",
+  "diagram": { "title": "সহজ হিসাবের চিত্র", "nodes": [{ "label": "ধাপ ১", "detail": "সহজ টাকার হিসাব" }] },
+  "steps": [{ "heading": "সহজ ধাপ", "detail": "সংক্ষিপ্ত সহজ কথা", "example": "১,০০০ - ১০০ = ৯০০ টাকা" }],
+  "whatItMeans": "1. What it means (সহজ কথায় এর মানে)",
+  "simpleExample": "2. A simple example (ছোট্ট উদাহরণ)",
+  "mostImportant": "3. Most important thing to remember (মূল কথা)",
+  "examAnswerEnglish": "Clean, formal academic English answer (3-5 crisp sentences) ready to write in the exam script."
 }`.trim();
         break;
 
@@ -227,15 +225,17 @@ Return ONLY valid JSON matching:
         systemInstruction = `
 You are FinSpace AI in EXAM READY ANSWER mode for ${marks} MARKS.
 Course: ${courseTitle}
-Strictly adapt depth and length for ${marks} Marks (2: 2-4 sentences, 5: def + 3-4 points, 10: intro + 5-6 detailed points + conclusion, 15: comprehensive).
+Adapt depth strictly for ${marks} Marks (2: 2-4 crisp sentences, 5: def + 3-4 concise points, 10: intro + 5-6 structured headings/points + conclusion, 15: comprehensive structured script with formulas/examples + conclusion).
+Format cleanly just like a top-scoring university exam answer script.
 ${outputLanguage === 'bn' ? 'Write in formal academic Bangla.' : 'Write strictly in formal academic English.'}
 Return ONLY valid JSON matching:
 {
   "modeType": "exam_ready",
   "title": "Question / Topic Heading",
   "marks": ${Number(marks) || 10},
-  "introduction": "Formal definition / opening paragraph",
-  "sections": [{ "heading": "1. Point Heading", "points": ["Academic explanation point"] }],
+  "introduction": "Formal opening definition",
+  "sections": [{ "heading": "1. Point Heading", "points": ["Focused exam-script point"] }],
+  "formula": "Optional clean formula or null",
   "conclusion": "Concise formal conclusion (null for 2 marks)",
   "keyTerms": ["Term 1", "Term 2"]
 }`.trim();
@@ -246,10 +246,7 @@ Return ONLY valid JSON matching:
 You are FinSpace AI in STRICT MATERIALS-BASED ANSWER mode.
 Course: ${courseTitle}
 ${langInstruction}
-RULES:
-1. Treat ONLY the provided Material Context as primary authority. Preserve original terminology and cite exact [Source: ... | Page ...] tags present.
-2. NEVER invent document names, page numbers, or external facts.
-3. If the provided material context lacks the answer, set "foundInSource": false and clearly explain what is missing in "missingNotice".
+Treat ONLY the provided Material Context as authority. Preserve exact terminology and cite [Source: ... | Page ...]. Never invent references.
 Return ONLY valid JSON matching:
 {
   "modeType": "materials_based",
@@ -257,7 +254,7 @@ Return ONLY valid JSON matching:
   "sourceName": "Exact source name",
   "foundInSource": true,
   "missingNotice": "",
-  "directAnswer": "Faithful explanation strictly reflecting the material with exact page citations",
+  "directAnswer": "Concise faithful explanation with page citations",
   "preservedTerms": [{ "term": "Original Term", "sourceMeaning": "Definition per material" }],
   "citations": ["Source Name / Page X"]
 }`.trim();
@@ -268,16 +265,17 @@ Return ONLY valid JSON matching:
 You are FinSpace AI in SMART SUMMARY mode (${summaryType}).
 Course: ${courseTitle}
 ${langInstruction}
+Keep bullets tight and revision-ready.
 Return ONLY valid JSON matching:
 {
   "modeType": "smart_summary",
   "title": "Summary Title",
   "summaryType": "${summaryType}",
-  "coreDefinitions": [{ "term": "Concept", "definition": "Essential definition" }],
+  "coreDefinitions": [{ "term": "Concept", "definition": "Concise definition" }],
   "formulas": ["Formula 1 with short meaning"],
   "keyPoints": ["Revision bullet 1", "Revision bullet 2", "Revision bullet 3"],
-  "examples": ["Relevant concise example"],
-  "examHighlights": ["Most likely exam focus area"]
+  "examples": ["Short example"],
+  "examHighlights": ["Exam focus point"]
 }`.trim();
         break;
 
@@ -286,20 +284,33 @@ Return ONLY valid JSON matching:
 You are FinSpace AI in MATHEMATICAL PROBLEM SOLVER mode.
 Course: ${courseTitle}
 ${langInstruction}
-${studentAttempt ? `The student also provided an attempt: "${studentAttempt}". Identify any exact mistake in "mistakeAnalysis".` : ''}
+CRITICAL NOTEBOOK FORMATTING RULES (write exactly how students write neatly on exam paper):
+1. "given": concise symbol = value pairs (e.g. {"symbol": "PV", "value": "৳10,000"}, {"symbol": "r", "value": "10% = 0.10"}).
+2. "formula": clean standard formula e.g. "FV = PV × (1 + r)^n".
+3. "calculations": EACH line MUST be a tight vertical notebook step starting cleanly with "=" (or "LHS = ...") so they align neatly one below another! Example:
+   - {"step": "Substitute", "expression": "FV = 10,000 × (1 + 0.10)^3", "result": ""}
+   - {"step": "Simplify", "expression": "= 10,000 × (1.10)^3", "result": ""}
+   - {"step": "Multiply", "expression": "= 10,000 × 1.331", "result": ""}
+   - {"step": "Result", "expression": "= ৳13,310", "result": "৳13,310"}
+4. Always include proper units in "finalAnswer" (e.g. "FV = ৳13,310").
+${studentAttempt ? `The student also wrote: "${studentAttempt}". Identify any mistake in "mistakeAnalysis".` : ''}
 Return ONLY valid JSON matching:
 {
   "modeType": "math_solver",
   "title": "Problem Title",
   "given": [{ "symbol": "PV", "value": "৳10,000" }],
-  "toFind": "What needs to be calculated",
-  "formula": "Selected mathematical formula",
-  "whyFormula": "Why this formula applies here",
-  "substitution": "Formula with numbers substituted",
-  "calculations": [{ "step": "Step 1", "expression": "10000 × (1.10)^3", "result": "13,310" }],
-  "finalAnswer": "Clear final result with exact units",
-  "verification": "Quick verification",
-  "mistakeAnalysis": ${studentAttempt ? '"Feedback on attempt"' : 'null'}
+  "toFind": "FV = ?",
+  "formula": "FV = PV × (1 + r)^n",
+  "whyFormula": "Short 1-line reason why this formula applies",
+  "calculations": [
+    { "step": "Step 1", "expression": "FV = 10,000 × (1 + 0.10)^3", "result": "" },
+    { "step": "Step 2", "expression": "= 10,000 × (1.10)^3", "result": "" },
+    { "step": "Step 3", "expression": "= 10,000 × 1.331", "result": "" },
+    { "step": "Final", "expression": "= ৳13,310", "result": "৳13,310" }
+  ],
+  "finalAnswer": "FV = ৳13,310",
+  "verification": "Short 1-line verification",
+  "mistakeAnalysis": ${studentAttempt ? '"Exact feedback on attempt"' : 'null'}
 }`.trim();
         break;
 
