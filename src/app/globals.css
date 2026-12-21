@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --fs-canvas: #F7F7FC;
@@ -16,8 +17,8 @@ html.dark {
   --fs-canvas: #08070D;
   --fs-surface: #111018;
   --fs-surface-alt: #181624;
-  --fs-border: rgba(255, 255, 255, 0.09);
-  --fs-text: #FFFFFF;
+  --fs-border: rgba(255, 255, 255, 0.1);
+  --fs-text: #F8FAFC;
   --fs-text-muted: #9CA3AF;
   --fs-brand: #7C5CFF;
   --fs-brand-hover: #6D4AFF;
@@ -32,18 +33,16 @@ body {
   transition: background-color 220ms ease, color 220ms ease;
 }
 
-/* Subtle Architectural Grid + Top Radial Glow (Matches Reference Night & Day Look) */
 html.dark body {
   background-image:
-    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(109, 74, 255, 0.22), transparent),
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(109, 74, 255, 0.2), transparent),
     linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
   background-size: 100% 100%, 38px 38px, 38px 38px;
 }
 
 html:not(.dark) body {
-  background-image:
-    radial-gradient(ellipse 80% 40% at 50% -10%, rgba(109, 74, 255, 0.07), transparent);
+  background-image: radial-gradient(ellipse 80% 40% at 50% -10%, rgba(109, 74, 255, 0.07), transparent);
 }
 
 .tabular-nums {
@@ -54,7 +53,7 @@ html:not(.dark) body {
   background: transparent;
 }
 
-/* --- Brand Color Mapping (Electric Indigo-Violet #6D4AFF / #7C5CFF) --- */
+/* Brand Indigo-Violet */
 html .bg-\[\#0A2259\],
 html .bg-\[\#0B5ED7\],
 html .bg-\[\#00A8E8\] {
@@ -84,7 +83,7 @@ html .border-\[\#0B5ED7\] {
   border-color: #6D4AFF !important;
 }
 
-/* --- Day Mode Surfaces --- */
+/* Day Surfaces */
 html:not(.dark) .bg-\[\#F8FAFC\],
 html:not(.dark) .bg-\[\#F7F9FC\] {
   background-color: transparent !important;
@@ -107,7 +106,7 @@ html:not(.dark) .border-slate-100 {
   border-color: #E8E7F3 !important;
 }
 
-/* --- Night Mode Surfaces (Matches Screenshot #2) --- */
+/* Night Surfaces (Strict High Contrast — No White on Light Pastel!) */
 html.dark .bg-\[\#F8FAFC\],
 html.dark .bg-\[\#F7F9FC\] {
   background-color: transparent !important;
@@ -128,6 +127,22 @@ html.dark .hover\:bg-slate-50\/80:hover,
 html.dark .hover\:bg-slate-100:hover {
   background-color: #181624 !important;
 }
+html.dark .bg-violet-50,
+html.dark .bg-violet-50\/70,
+html.dark .bg-violet-50\/80,
+html.dark .bg-pink-50,
+html.dark .bg-pink-50\/70,
+html.dark .bg-pink-100 {
+  background-color: #1E1930 !important;
+}
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/70,
+html.dark .bg-sky-50,
+html.dark .bg-sky-50\/80 {
+  background-color: #161822 !important;
+}
 html.dark .text-slate-900,
 html.dark .text-slate-800 {
   color: #F8FAFC !important;
@@ -147,13 +162,13 @@ html.dark .border-slate-200\/80,
 html.dark .border-slate-200\/70,
 html.dark .border-slate-100,
 html.dark .divide-slate-100 > :not(:last-child) {
-  border-color: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
 }
 html.dark input,
 html.dark select,
 html.dark textarea {
   background-color: #161422 !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
   color: #FFFFFF !important;
 }
 
