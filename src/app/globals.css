@@ -1,48 +1,105 @@
+
 @import "tailwindcss";
+
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* =========================================
+   FINSPACE — DEEP TEAL DESIGN SYSTEM
+   Light + Dark Mode
+========================================= */
+
 :root {
-  --fs-canvas: #F7F7FC;
+  color-scheme: light;
+
+  --fs-canvas: #F4F8F7;
   --fs-surface: #FFFFFF;
-  --fs-surface-alt: #F4F3FA;
-  --fs-border: #E8E7F3;
-  --fs-text: #111827;
-  --fs-text-muted: #6B7280;
-  --fs-brand: #6D4AFF;
-  --fs-brand-hover: #5B38F2;
+  --fs-surface-alt: #EAF1EF;
+  --fs-border: #DFE9E5;
+
+  --fs-text: #123B3A;
+  --fs-text-muted: #647875;
+
+  --fs-brand: #0F766E;
+  --fs-brand-hover: #115E59;
+  --fs-brand-light: #D9ECE7;
+
+  --fs-success: #15803D;
+  --fs-warning: #B7791F;
+  --fs-danger: #DC2626;
+
+  --fs-shadow: 0 4px 16px rgba(18, 59, 58, 0.05);
 }
 
 html.dark {
   color-scheme: dark;
-  --fs-canvas: #08070D;
-  --fs-surface: #111018;
-  --fs-surface-alt: #181624;
-  --fs-border: rgba(255, 255, 255, 0.1);
-  --fs-text: #F8FAFC;
-  --fs-text-muted: #9CA3AF;
-  --fs-brand: #7C5CFF;
-  --fs-brand-hover: #6D4AFF;
+
+  --fs-canvas: #0C1514;
+  --fs-surface: #13201E;
+  --fs-surface-alt: #1A2B28;
+  --fs-border: rgba(167, 196, 188, 0.14);
+
+  --fs-text: #E8F2EF;
+  --fs-text-muted: #A7C4BC;
+
+  --fs-brand: #2CA99B;
+  --fs-brand-hover: #36BCAF;
+  --fs-brand-light: #193C37;
+
+  --fs-success: #4ADE80;
+  --fs-warning: #FBBF24;
+  --fs-danger: #F87171;
+
+  --fs-shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
+}
+
+/* =========================================
+   GLOBAL
+========================================= */
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background-color: var(--fs-canvas);
   color: var(--fs-text);
-  font-family: var(--font-inter), var(--font-bangla), system-ui, -apple-system, sans-serif;
+
+  font-family:
+    var(--font-inter),
+    var(--font-bangla),
+    system-ui,
+    -apple-system,
+    sans-serif;
+
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
-  transition: background-color 220ms ease, color 220ms ease;
+
+  transition:
+    background-color 220ms ease,
+    color 220ms ease;
 }
 
+/* Clean background — no decorative gradients */
+
 html.dark body {
+  background-color: var(--fs-canvas);
   background-image:
-    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(109, 74, 255, 0.2), transparent),
-    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-  background-size: 100% 100%, 38px 38px, 38px 38px;
+    linear-gradient(
+      rgba(167, 196, 188, 0.018) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      rgba(167, 196, 188, 0.018) 1px,
+      transparent 1px
+    );
+
+  background-size: 40px 40px;
 }
 
 html:not(.dark) body {
-  background-image: radial-gradient(ellipse 80% 40% at 50% -10%, rgba(109, 74, 255, 0.07), transparent);
+  background-color: var(--fs-canvas);
+  background-image: none;
 }
 
 .tabular-nums {
@@ -53,68 +110,104 @@ html:not(.dark) body {
   background: transparent;
 }
 
-/* Brand Indigo-Violet */
+/* =========================================
+   BRAND COLOR OVERRIDES
+========================================= */
+
+/* Primary backgrounds */
+
 html .bg-\[\#0A2259\],
 html .bg-\[\#0B5ED7\],
 html .bg-\[\#00A8E8\] {
-  background: linear-gradient(135deg, #6D4AFF 0%, #5B3DF5 100%) !important;
-  box-shadow: 0 4px 14px rgba(109, 74, 255, 0.25);
-}
-html .hover\:bg-\[\#11327A\]:hover,
-html .hover\:bg-\[\#0096D1\]:hover {
-  background: linear-gradient(135deg, #7C5CFF 0%, #6D4AFF 100%) !important;
-}
-html .text-\[\#0A2259\] {
-  color: #111827 !important;
-}
-html.dark .text-\[\#0A2259\] {
-  color: #FFFFFF !important;
-}
-html .text-\[\#0B5ED7\],
-html .text-\[\#00A8E8\] {
-  color: #6D4AFF !important;
-}
-html.dark .text-\[\#0B5ED7\],
-html.dark .text-\[\#00A8E8\] {
-  color: #A78BFA !important;
-}
-html .border-\[\#0A2259\],
-html .border-\[\#0B5ED7\] {
-  border-color: #6D4AFF !important;
+  background: var(--fs-brand) !important;
+  box-shadow: 0 3px 10px rgba(15, 118, 110, 0.15);
 }
 
-/* Day Surfaces */
+/* Primary hover */
+
+html .hover\:bg-\[\#11327A\]:hover,
+html .hover\:bg-\[\#0096D1\]:hover {
+  background: var(--fs-brand-hover) !important;
+}
+
+/* Primary text */
+
+html .text-\[\#0A2259\] {
+  color: var(--fs-text) !important;
+}
+
+html.dark .text-\[\#0A2259\] {
+  color: var(--fs-text) !important;
+}
+
+html .text-\[\#0B5ED7\],
+html .text-\[\#00A8E8\] {
+  color: var(--fs-brand) !important;
+}
+
+html.dark .text-\[\#0B5ED7\],
+html.dark .text-\[\#00A8E8\] {
+  color: var(--fs-brand-hover) !important;
+}
+
+/* Primary borders */
+
+html .border-\[\#0A2259\],
+html .border-\[\#0B5ED7\] {
+  border-color: var(--fs-brand) !important;
+}
+
+/* =========================================
+   LIGHT MODE SURFACES
+========================================= */
+
 html:not(.dark) .bg-\[\#F8FAFC\],
 html:not(.dark) .bg-\[\#F7F9FC\] {
   background-color: transparent !important;
 }
+
 html:not(.dark) .bg-slate-50,
 html:not(.dark) .bg-slate-50\/70,
 html:not(.dark) .bg-slate-50\/80,
 html:not(.dark) .bg-slate-50\/90 {
-  background-color: #F6F5FC !important;
+  background-color: #F4F8F7 !important;
 }
+
 html:not(.dark) .bg-slate-100,
 html:not(.dark) .bg-slate-100\/80 {
-  background-color: #EFEFFB !important;
+  background-color: #EAF1EF !important;
 }
+
+/* Light mode borders */
+
 html:not(.dark) .border-slate-200,
 html:not(.dark) .border-slate-200\/90,
 html:not(.dark) .border-slate-200\/80,
 html:not(.dark) .border-slate-200\/70,
 html:not(.dark) .border-slate-100 {
-  border-color: #E8E7F3 !important;
+  border-color: #DFE9E5 !important;
 }
 
-/* Night Surfaces (Strict High Contrast — No White on Light Pastel!) */
+/* =========================================
+   DARK MODE SURFACES
+========================================= */
+
+/* Transparent backgrounds */
+
 html.dark .bg-\[\#F8FAFC\],
 html.dark .bg-\[\#F7F9FC\] {
   background-color: transparent !important;
 }
+
+/* Main surfaces */
+
 html.dark .bg-white,
 html.dark .bg-white\/95 {
-  background-color: #111018 !important;
+  background-color: #13201E !important;
 }
+
+/* Secondary surfaces */
+
 html.dark .bg-slate-50,
 html.dark .bg-slate-50\/70,
 html.dark .bg-slate-50\/80,
@@ -125,36 +218,48 @@ html.dark .hover\:bg-slate-50:hover,
 html.dark .hover\:bg-slate-50\/70:hover,
 html.dark .hover\:bg-slate-50\/80:hover,
 html.dark .hover\:bg-slate-100:hover {
-  background-color: #181624 !important;
+  background-color: #1A2B28 !important;
 }
+
+/* Colored status surfaces */
+
 html.dark .bg-violet-50,
 html.dark .bg-violet-50\/70,
 html.dark .bg-violet-50\/80,
 html.dark .bg-pink-50,
 html.dark .bg-pink-50\/70,
 html.dark .bg-pink-100 {
-  background-color: #1E1930 !important;
+  background-color: #193C37 !important;
 }
+
 html.dark .bg-emerald-50,
 html.dark .bg-emerald-50\/70,
 html.dark .bg-amber-50,
 html.dark .bg-amber-50\/70,
 html.dark .bg-sky-50,
 html.dark .bg-sky-50\/80 {
-  background-color: #161822 !important;
+  background-color: #192B27 !important;
 }
+
+/* Dark mode text */
+
 html.dark .text-slate-900,
 html.dark .text-slate-800 {
-  color: #F8FAFC !important;
+  color: #E8F2EF !important;
 }
+
 html.dark .text-slate-700,
 html.dark .text-slate-600 {
-  color: #CBD5E1 !important;
+  color: #CBDDD7 !important;
 }
+
 html.dark .text-slate-500,
 html.dark .text-slate-400 {
-  color: #9CA3AF !important;
+  color: #A7C4BC !important;
 }
+
+/* Dark mode borders */
+
 html.dark .border-slate-300,
 html.dark .border-slate-200,
 html.dark .border-slate-200\/90,
@@ -162,50 +267,163 @@ html.dark .border-slate-200\/80,
 html.dark .border-slate-200\/70,
 html.dark .border-slate-100,
 html.dark .divide-slate-100 > :not(:last-child) {
-  border-color: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(167, 196, 188, 0.14) !important;
 }
+
+/* =========================================
+   INPUTS
+========================================= */
+
+input,
+select,
+textarea {
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
 html.dark input,
 html.dark select,
 html.dark textarea {
-  background-color: #161422 !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
-  color: #FFFFFF !important;
+  background-color: #192B27 !important;
+  border-color: rgba(167, 196, 188, 0.18) !important;
+  color: #E8F2EF !important;
 }
 
-/* Smooth Animations */
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #829D95 !important;
+}
+
+html input:focus,
+html select:focus,
+html textarea:focus {
+  outline: none;
+  border-color: var(--fs-brand) !important;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+}
+
+/* =========================================
+   BUTTONS
+========================================= */
+
+button {
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+/* =========================================
+   ANIMATIONS
+========================================= */
+
 @keyframes fsFadeInUp {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes fsSlideUp {
-  from { opacity: 0; transform: translateY(22px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes fsBarGrow {
-  from { transform: scaleY(0); opacity: 0.35; }
-  to   { transform: scaleY(1); opacity: 1; }
-}
-@keyframes fsSheen {
-  0%   { transform: translateX(-100%); }
-  100% { transform: translateX(220%); }
-}
-@keyframes fsLineDraw {
-  from { stroke-dashoffset: 600; }
-  to   { stroke-dashoffset: 0; }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.animate-fs-in        { animation: fsFadeInUp 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.animate-fs-stagger-1 { animation: fsFadeInUp 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 40ms both; }
-.animate-fs-stagger-2 { animation: fsFadeInUp 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 100ms both; }
-.animate-fs-stagger-3 { animation: fsFadeInUp 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 160ms both; }
-.animate-fs-stagger-4 { animation: fsFadeInUp 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 220ms both; }
-.animate-fs-drawer    { animation: fsSlideUp 240ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-fs-bar       { transform-origin: bottom; animation: fsBarGrow 600ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-.animate-fs-sheen     { animation: fsSheen 2.4s ease-in-out infinite; }
-.animate-fs-draw      { stroke-dasharray: 600; animation: fsLineDraw 1s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes fsSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fsBarGrow {
+  from {
+    transform: scaleY(0);
+    opacity: 0.35;
+  }
+
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes fsSheen {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes fsLineDraw {
+  from {
+    stroke-dashoffset: 600;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Animation utilities */
+
+.animate-fs-in {
+  animation: fsFadeInUp 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.animate-fs-stagger-1 {
+  animation: fsFadeInUp 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 40ms both;
+}
+
+.animate-fs-stagger-2 {
+  animation: fsFadeInUp 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 100ms both;
+}
+
+.animate-fs-stagger-3 {
+  animation: fsFadeInUp 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 160ms both;
+}
+
+.animate-fs-stagger-4 {
+  animation: fsFadeInUp 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 220ms both;
+}
+
+.animate-fs-drawer {
+  animation: fsSlideUp 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fs-bar {
+  transform-origin: bottom;
+  animation: fsBarGrow 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-fs-sheen {
+  animation: fsSheen 2.4s ease-in-out infinite;
+}
+
+.animate-fs-draw {
+  stroke-dasharray: 600;
+  animation: fsLineDraw 1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* =========================================
+   ACCESSIBILITY
+========================================= */
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
