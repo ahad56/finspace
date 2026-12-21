@@ -62,6 +62,7 @@ export function AiResponseView({
   isEli10?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
+  const [copiedExam, setCopiedExam] = useState(false);
   const structured = parseStudyPayload(data);
 
   const handleCopy = async () => {
@@ -73,6 +74,13 @@ export function AiResponseView({
     await navigator.clipboard.writeText(textToCopy);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleCopyExam = async () => {
+    if (!structured?.examAnswer?.english) return;
+    await navigator.clipboard.writeText(structured.examAnswer.english);
+    setCopiedExam(true);
+    setTimeout(() => setCopiedExam(false), 1800);
   };
 
   if (!structured) {
@@ -101,17 +109,17 @@ export function AiResponseView({
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#181624] text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0"
         >
           {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? 'Copied' : 'Copy All'}
         </button>
       </div>
 
-      {/* In ELI10 mode: Story/Example FIRST */}
+      {/* ELI10 Mode: Super Simple Story FIRST */}
       {isEli10 && structured.analogy && (
         <div className="p-4 sm:p-5 rounded-2xl bg-violet-50 dark:bg-[#1D1930] border-l-4 border-[#6D4AFF] border border-violet-200/80 dark:border-violet-500/35 flex items-start gap-3 animate-fs-stagger-1">
-          <Sparkles size={19} className="text-[#6D4AFF] dark:text-violet-300 shrink-0 mt-1" />
-          <div className="text-[15px] sm:text-base text-slate-900 dark:text-slate-100 leading-[1.8]">
+          <Sparkles size={20} className="text-[#6D4AFF] dark:text-violet-300 shrink-0 mt-1" />
+          <div className="text-[15px] sm:text-base text-slate-900 dark:text-slate-100 leading-[1.85]">
             <span className="font-bold text-[#6D4AFF] dark:text-violet-300 block mb-1 text-xs uppercase tracking-wider">
-              🎈 সহজ গল্প ও উদাহরণ দিয়ে শুরু (ELI10)
+              🎈 একদম সহজ গল্প ও টাকার হিসাব দিয়ে শুরু
             </span>
             {structured.analogy}
           </div>
@@ -120,12 +128,12 @@ export function AiResponseView({
 
       {/* Summary Box */}
       {structured.summary && (
-        <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-[#181624] border border-slate-200/90 dark:border-white/10 text-[15px] sm:text-base text-slate-800 dark:text-slate-100 leading-[1.8] animate-fs-stagger-1">
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-[#181624] border border-slate-200/90 dark:border-white/10 text-[15px] sm:text-base text-slate-800 dark:text-slate-100 leading-[1.85] animate-fs-stagger-1">
           {structured.summary}
         </div>
       )}
 
-      {/* Analogy Box in non-ELI10 mode */}
+      {/* Analogy Box in standard modes */}
       {!isEli10 && structured.analogy && (
         <div className="p-4 sm:p-5 rounded-2xl bg-violet-50 dark:bg-[#1D1930] border border-violet-200/80 dark:border-violet-500/30 flex items-start gap-3 animate-fs-stagger-1">
           <Sparkles size={18} className="text-[#6D4AFF] dark:text-violet-300 shrink-0 mt-1" />
@@ -197,7 +205,7 @@ export function AiResponseView({
       {structured.steps && structured.steps.length > 0 && (
         <div className="space-y-3 animate-fs-stagger-3">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Step-by-Step Explanation
+            {isEli10 ? 'ধাপে ধাপে সহজ হিসাব' : 'Step-by-Step Explanation'}
           </p>
           {structured.steps.map((step, i) => (
             <div
@@ -211,7 +219,7 @@ export function AiResponseView({
                 </span>
                 <h4 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">{step.heading}</h4>
               </div>
-              <p className="text-[15px] sm:text-base text-slate-800 dark:text-slate-100 leading-[1.8] pl-10">
+              <p className="text-[15px] sm:text-base text-slate-800 dark:text-slate-100 leading-[1.85] pl-10">
                 {step.detail}
               </p>
               {step.example && (
@@ -224,38 +232,48 @@ export function AiResponseView({
         </div>
       )}
 
-      {/* Dedicated Exam-Ready English Answer + Difficult Words Bangla Meanings */}
+      {/* Pure English Exam-Ready Answer Box */}
       {structured.examAnswer?.english && (
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#141724] border-2 border-[#6D4AFF]/35 dark:border-violet-500/40 space-y-4 animate-fs-stagger-3">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#141724] border-2 border-[#6D4AFF]/40 dark:border-violet-500/45 space-y-3.5 animate-fs-stagger-3">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6D4AFF] dark:text-violet-300">
-              <FileCheck2 size={16} /> Exam-Ready Answer (পরীক্ষায় লেখার ইংরেজি উত্তর)
+              <FileCheck2 size={16} /> Exam-Ready Answer (English Only)
             </span>
+            <button
+              type="button"
+              onClick={handleCopyExam}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/10 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+            >
+              {copiedExam ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+              {copiedExam ? 'Copied' : 'Copy English'}
+            </button>
           </div>
 
-          <p className="p-4 rounded-xl bg-slate-50 dark:bg-[#1C2032] border border-slate-200/80 dark:border-white/10 text-[15px] sm:text-base text-slate-900 dark:text-white leading-[1.8] font-medium">
+          <p className="p-4 rounded-xl bg-slate-50 dark:bg-[#1C2032] border border-slate-200/80 dark:border-white/10 text-[15px] sm:text-base text-slate-900 dark:text-white leading-[1.85] font-medium">
             {structured.examAnswer.english}
           </p>
 
-          {structured.examAnswer.difficultWords && structured.examAnswer.difficultWords.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-                <Languages size={14} className="text-[#6D4AFF] dark:text-violet-300" />
-                কঠিন ইংরেজি শব্দ ও বাক্যের বাংলা অর্থ:
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {structured.examAnswer.difficultWords.map((dw, idx) => (
-                  <div
-                    key={idx}
-                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#1B1829] border border-slate-200/80 dark:border-white/10 text-xs sm:text-sm"
-                  >
-                    <strong className="text-[#6D4AFF] dark:text-violet-300">{dw.word}:</strong>{' '}
-                    <span className="text-slate-800 dark:text-slate-100">{dw.meaningBn}</span>
-                  </div>
-                ))}
+          {!isEli10 &&
+            structured.examAnswer.difficultWords &&
+            structured.examAnswer.difficultWords.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                  <Languages size={14} className="text-[#6D4AFF] dark:text-violet-300" />
+                  কঠিন ইংরেজি শব্দের বাংলা অর্থ:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {structured.examAnswer.difficultWords.map((dw, idx) => (
+                    <div
+                      key={idx}
+                      className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#1B1829] border border-slate-200/80 dark:border-white/10 text-xs sm:text-sm"
+                    >
+                      <strong className="text-[#6D4AFF] dark:text-violet-300">{dw.word}:</strong>{' '}
+                      <span className="text-slate-800 dark:text-slate-100">{dw.meaningBn}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
         </div>
       )}
 
