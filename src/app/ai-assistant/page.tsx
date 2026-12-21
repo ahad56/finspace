@@ -9,6 +9,7 @@ import {
   BookOpen,
   Calculator,
   FileCheck2,
+  FileQuestion,
   FileText,
   Gamepad2,
   History,
@@ -25,41 +26,29 @@ import { AiStudyGame, type InteractiveSimData } from '@/components/modules/AiStu
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/lib/firebase-client';
 
-interface CourseOpt {
-  id: string;
-  code: string;
-  title: string;
-}
-interface MaterialOpt {
-  id: string;
-  title: string;
-  courseId: string;
-}
-interface AiHistoryItem {
-  id: string;
-  prompt: string;
-  answer: string;
-  mode: string;
-  createdAt?: { seconds: number };
-}
+interface CourseOpt { id: string; code: string; title: string; }
+interface MaterialOpt { id: string; title: string; courseId: string; }
+interface AiHistoryItem { id: string; prompt: string; answer: string; mode: string; createdAt?: { seconds: number }; }
 
 type LearningMode =
   | 'visual_notes'
   | 'eli10'
   | 'exam_ready'
   | 'materials_based'
+  | 'question_bank'
   | 'smart_summary'
   | 'interactive_sim'
   | 'math_solver';
 
 const MODES: { id: LearningMode; label: string; short: string; icon: React.ReactNode }[] = [
-  { id: 'visual_notes', label: 'Visualized Notes', short: 'Diagrams & Mind Maps', icon: <Sparkles size={15} /> },
-  { id: 'eli10', label: '🎈 ELI10 Method', short: 'সহজ গল্প + Exam Ans', icon: <Bot size={15} /> },
-  { id: 'exam_ready', label: 'Exam Ready Answer', short: '2 / 5 / 10 / 15 Marks', icon: <FileCheck2 size={15} /> },
-  { id: 'materials_based', label: 'Materials-Based', short: 'Strict Source Only', icon: <FileText size={15} /> },
-  { id: 'smart_summary', label: 'Smart Summary', short: 'Revision & Key Points', icon: <Layers size={15} /> },
-  { id: 'interactive_sim', label: '🎮 Interactive Sim', short: 'Decision & Math Lab', icon: <Gamepad2 size={15} /> },
-  { id: 'math_solver', label: 'Math Solver', short: '7-Step Quantitative', icon: <Calculator size={15} /> },
+  { id: 'eli10', label: '🎈 ELI10', short: 'সহজ গল্প + Exam', icon: <Bot size={15} /> },
+  { id: 'visual_notes', label: 'Visual Notes', short: 'Charts & Mind Map', icon: <Sparkles size={15} /> },
+  { id: 'exam_ready', label: 'Exam Ready', short: '2 / 3 / 5 / 7 / 10M', icon: <FileCheck2 size={15} /> },
+  { id: 'math_solver', label: 'Math Solver', short: 'Steps, Table & Graph', icon: <Calculator size={15} /> },
+  { id: 'materials_based', label: 'Slide / Note', short: 'Strict Source Only', icon: <FileText size={15} /> },
+  { id: 'question_bank', label: 'Question Bank', short: 'Past Paper Solver', icon: <FileQuestion size={15} /> },
+  { id: 'smart_summary', label: 'Smart Summary', short: 'Quick Revision', icon: <Layers size={15} /> },
+  { id: 'interactive_sim', label: '🎮 Simulation', short: 'Play & Experience', icon: <Gamepad2 size={15} /> },
 ];
 
 export default function AiAssistantPage() {
@@ -70,7 +59,6 @@ export default function AiAssistantPage() {
   const [history, setHistory] = useState<AiHistoryItem[]>([]);
   const [fetching, setFetching] = useState(true);
 
-  // Active Chat vs History view
   const [view, setView] = useState<'chat' | 'history'>('chat');
   const [selectedHistoryItem, setSelectedHistoryItem] = useState<AiHistoryItem | null>(null);
   const [sessionTurns, setSessionTurns] = useState<{ prompt: string; mode: string }[]>([]);
@@ -79,7 +67,7 @@ export default function AiAssistantPage() {
   const [materialId, setMaterialId] = useState('');
   const [mode, setMode] = useState<LearningMode>('eli10');
   const [lang, setLang] = useState<'en' | 'bn' | 'mix'>('mix');
-  const [marks, setMarks] = useState<2 | 5 | 10 | 15>(10);
+  const [marks, setMarks] = useState<2 | 3 | 5 | 7 | 10>(10);
   const [summaryType, setSummaryType] = useState('Topic Summary');
   const [pastedMaterialText, setPastedMaterialText] = useState('');
   const [studentAttempt, setStudentAttempt] = useState('');
@@ -137,17 +125,11 @@ export default function AiAssistantPage() {
     setSessionTurns([]);
   };
 
-  const openHistoryItem = (item: AiHistoryItem) => {
-    setSelectedHistoryItem(item);
-  };
-
   const askAi = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser || !prompt.trim()) return;
-
     const currentQuestion = prompt.trim();
 
-    // Remove previous question/response from active screen (it is already in History!)
     setView('chat');
     setSelectedHistoryItem(null);
     setBusy(true);
@@ -218,7 +200,6 @@ export default function AiAssistantPage() {
   return (
     <AppShell title="FinSpace AI Study">
       <div className="space-y-4">
-        {/* Top Action Navigation: Active Chat | History | + New Chat */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <button
@@ -228,14 +209,11 @@ export default function AiAssistantPage() {
                 setSelectedHistoryItem(null);
               }}
               className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                view === 'chat'
-                  ? 'bg-[#0A2259] text-white border-[#0A2259]'
-                  : 'bg-white text-slate-700 border-slate-200'
+                view === 'chat' ? 'bg-[#0A2259] text-white border-[#0A2259]' : 'bg-white text-slate-700 border-slate-200'
               }`}
             >
               <Bot size={15} /> Active Chat
             </button>
-
             <button
               type="button"
               onClick={() => {
@@ -243,15 +221,12 @@ export default function AiAssistantPage() {
                 setSelectedHistoryItem(null);
               }}
               className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                view === 'history'
-                  ? 'bg-[#0A2259] text-white border-[#0A2259]'
-                  : 'bg-white text-slate-700 border-slate-200'
+                view === 'history' ? 'bg-[#0A2259] text-white border-[#0A2259]' : 'bg-white text-slate-700 border-slate-200'
               }`}
             >
               <History size={15} /> History ({history.length})
             </button>
           </div>
-
           <button
             type="button"
             onClick={startNewChat}
@@ -261,58 +236,50 @@ export default function AiAssistantPage() {
           </button>
         </div>
 
-        {/* VIEW 1: ACTIVE CHAT */}
         {view === 'chat' && (
-          <div className="space-y-5 animate-fs-in">
+          <div className="space-y-4 animate-fs-in">
             <Card className="overflow-hidden">
-              <div className="bg-[#0A2259] px-5 py-3.5 text-white flex items-center justify-between">
+              <div className="bg-[#0A2259] px-4 sm:px-5 py-3 text-white flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-1.5 rounded-lg bg-white/15"><Bot size={18} /></div>
+                  <div className="p-1.5 rounded-lg bg-white/15"><Bot size={17} /></div>
                   <div>
-                    <h2 className="text-sm font-bold">FinSpace Multi-Mode AI Tutor</h2>
+                    <h2 className="text-sm font-bold">FinSpace BBA &amp; Finance AI Tutor</h2>
                     <p className="text-[11px] text-white/80">
-                      {sessionTurns.length > 0
-                        ? `Session active (${sessionTurns.length} question${sessionTurns.length > 1 ? 's' : ''}) — previous ones saved in History`
-                        : 'Start a fresh learning session'}
+                      {sessionTurns.length > 0 ? `Active session (${sessionTurns.length} Q)` : '8 Specialized Academic Modes'}
                     </p>
                   </div>
                 </div>
                 <Badge variant="active">READY</Badge>
               </div>
 
-              <form onSubmit={askAi} className="p-4 sm:p-5 space-y-4">
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Choose Learning Mode
-                  </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
-                    {MODES.map((m) => {
-                      const active = mode === m.id;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => setMode(m.id)}
-                          className={`p-2.5 rounded-xl border text-left transition-all active:scale-95 ${
-                            active
-                              ? 'bg-[#6D4AFF] text-white border-[#6D4AFF] shadow-sm'
-                              : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-[#6D4AFF]/50'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5 text-xs font-bold truncate">
-                            {m.icon}
-                            <span className="truncate">{m.label}</span>
-                          </div>
-                          <p className={`text-[10px] mt-0.5 truncate ${active ? 'text-white/85' : 'text-slate-500'}`}>
-                            {m.short}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
+              <form onSubmit={askAi} className="p-3.5 sm:p-5 space-y-3.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {MODES.map((m) => {
+                    const active = mode === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setMode(m.id)}
+                        className={`p-2.5 rounded-xl border text-left transition-all active:scale-95 ${
+                          active
+                            ? 'bg-[#6D4AFF] text-white border-[#6D4AFF] shadow-sm'
+                            : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-[#6D4AFF]/50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-bold truncate">
+                          {m.icon}
+                          <span className="truncate">{m.label}</span>
+                        </div>
+                        <p className={`text-[10px] mt-0.5 truncate ${active ? 'text-white/85' : 'text-slate-500'}`}>
+                          {m.short}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <select value={courseId} onChange={(e) => setCourseId(e.target.value)} className="px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl">
                     <option value="">All Courses (General)</option>
                     {courses.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.title}</option>)}
@@ -330,19 +297,19 @@ export default function AiAssistantPage() {
                   </select>
                 </div>
 
-                {mode === 'exam_ready' && (
-                  <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <span className="text-xs font-bold text-slate-700 mr-1">Target Exam Marks:</span>
-                    {([2, 5, 10, 15] as const).map((mk) => (
+                {(mode === 'exam_ready' || mode === 'question_bank') && (
+                  <div className="flex flex-wrap items-center gap-1.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="text-xs font-bold text-slate-700 mr-1">Marks:</span>
+                    {([2, 3, 5, 7, 10] as const).map((mk) => (
                       <button
                         key={mk}
                         type="button"
                         onClick={() => setMarks(mk)}
-                        className={`px-3 py-1 rounded-lg text-xs font-bold border ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
                           marks === mk ? 'bg-[#6D4AFF] text-white border-[#6D4AFF]' : 'bg-white text-slate-700 border-slate-200'
                         }`}
                       >
-                        {mk} Marks
+                        {mk}M
                       </button>
                     ))}
                   </div>
@@ -358,22 +325,22 @@ export default function AiAssistantPage() {
                   </select>
                 )}
 
-                {mode === 'materials_based' && (
+                {(mode === 'materials_based' || mode === 'question_bank') && (
                   <textarea
                     rows={2}
-                    placeholder="Optional: Paste paragraph/notes from your slide or PDF here..."
+                    placeholder="Optional: Paste slide notes or question bank excerpt here..."
                     value={pastedMaterialText}
                     onChange={(e) => setPastedMaterialText(e.target.value)}
-                    className="w-full px-3.5 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl"
+                    className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl"
                   />
                 )}
 
                 {mode === 'math_solver' && (
                   <input
-                    placeholder="Optional: Write your own attempt here to check mistakes..."
+                    placeholder="Optional: Write your own calculation attempt here to check mistakes..."
                     value={studentAttempt}
                     onChange={(e) => setStudentAttempt(e.target.value)}
-                    className="w-full px-3.5 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl"
+                    className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl"
                   />
                 )}
 
@@ -382,16 +349,18 @@ export default function AiAssistantPage() {
                   required
                   placeholder={
                     mode === 'interactive_sim'
-                      ? 'Enter a topic for an interactive simulation (e.g. Capital Budgeting NPV, Monetary Policy, Break-Even Analysis)...'
+                      ? 'Enter a topic for simulation (e.g. Capital Budgeting NPV, Monetary Policy, Break-Even Analysis)...'
                       : mode === 'math_solver'
-                      ? 'Paste your numerical/math problem with all given numbers...'
+                      ? 'Paste your Math / Statistics / Finance numerical or graph problem...'
+                      : mode === 'question_bank'
+                      ? 'Paste previous year question (mention year/chapter if available)...'
                       : mode === 'eli10'
                       ? 'Ask anything (e.g. What is EBIT?) — সহজ বাংলা গল্প দিয়ে বুঝিয়ে তারপর English Exam উত্তর দেবে...'
                       : 'Ask your question or enter a topic...'
                   }
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
-                  className="w-full px-3.5 py-3 text-sm sm:text-base bg-slate-50/70 border border-slate-200 rounded-xl"
+                  className="w-full px-3.5 py-2.5 text-sm sm:text-base bg-slate-50/70 border border-slate-200 rounded-xl"
                 />
 
                 {error && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">{error}</div>}
@@ -407,30 +376,28 @@ export default function AiAssistantPage() {
               </form>
             </Card>
 
-            {/* Current Active Question & Answer ONLY */}
             {busy && (
-              <Card className="p-5 space-y-3">
+              <Card className="p-4 space-y-3">
                 <p className="text-xs font-bold text-[#6D4AFF]">Q: {activePrompt}</p>
                 <Skeleton className="h-6 w-52" />
                 <Skeleton className="h-24 w-full" />
-                <Skeleton className="h-20 w-full" />
               </Card>
             )}
 
             {simData && !busy && (
-              <Card className="p-4 sm:p-5 space-y-3">
+              <Card className="p-4 space-y-3">
                 <div className="pb-2 border-b border-slate-100 flex items-center justify-between gap-2">
                   <p className="text-sm font-bold text-[#0A2259]">Q: {activePrompt}</p>
-                  <Badge variant="active">ACTIVE SIM</Badge>
+                  <Badge variant="active">SIMULATION</Badge>
                 </div>
                 <AiStudyGame sim={simData} />
               </Card>
             )}
 
             {result && !busy && (
-              <Card className="p-4 sm:p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-                  <p className="text-sm font-bold text-[#0A2259]">Q: {activePrompt}</p>
+              <Card className="p-3.5 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <p className="text-xs sm:text-sm font-bold text-[#0A2259]">Q: {activePrompt}</p>
                   <Badge variant={sources.length > 0 ? 'paid' : 'waived'}>
                     {sources.length > 0 ? `Sources: ${sources.join(', ')}` : (result.modeType || mode).replace('_', ' ').toUpperCase()}
                   </Badge>
@@ -441,46 +408,36 @@ export default function AiAssistantPage() {
           </div>
         )}
 
-        {/* VIEW 2: DEDICATED HISTORY FUNCTION */}
         {view === 'history' && (
           <div className="space-y-4 animate-fs-in">
             {selectedHistoryItem ? (
-              <Card className="p-4 sm:p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <Card className="p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
                   <button
                     type="button"
                     onClick={() => setSelectedHistoryItem(null)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-semibold text-slate-700"
                   >
-                    <ArrowLeft size={14} /> Back to History List
+                    <ArrowLeft size={14} /> Back to History
                   </button>
                   <Badge variant="inactive">{selectedHistoryItem.mode.toUpperCase()}</Badge>
                 </div>
-                <p className="text-sm sm:text-base font-bold text-[#0A2259]">
-                  Q: {selectedHistoryItem.prompt}
-                </p>
+                <p className="text-sm font-bold text-[#0A2259]">Q: {selectedHistoryItem.prompt}</p>
                 {renderParsedHistory(selectedHistoryItem)}
               </Card>
             ) : (
               <Card className="overflow-hidden">
-                <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <History size={16} className="text-[#6D4AFF]" />
-                    <h3 className="text-sm font-bold text-[#0A2259]">
-                      Saved Learning History ({history.length})
-                    </h3>
+                    <h3 className="text-sm font-bold text-[#0A2259]">Saved Learning History ({history.length})</h3>
                   </div>
-                  <span className="text-[11px] text-slate-500">Tap any question to open</span>
+                  <span className="text-[11px] text-slate-500">Tap any question</span>
                 </div>
-
                 {fetching ? (
-                  <div className="p-4 space-y-2"><Skeleton className="h-14" /><Skeleton className="h-14" /></div>
+                  <div className="p-4 space-y-2"><Skeleton className="h-14" /></div>
                 ) : history.length === 0 ? (
-                  <EmptyState
-                    icon={<BookOpen size={18} />}
-                    title="No history yet"
-                    description="Questions you ask in Active Chat automatically move here when you ask the next one."
-                  />
+                  <EmptyState icon={<BookOpen size={18} />} title="No history yet" description="Questions you ask move here when you ask the next one." />
                 ) : (
                   <div className="divide-y divide-slate-100">
                     {history.map((h) => {
@@ -496,10 +453,10 @@ export default function AiAssistantPage() {
                         <button
                           key={h.id}
                           type="button"
-                          onClick={() => openHistoryItem(h)}
-                          className="w-full text-left p-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors"
+                          onClick={() => setSelectedHistoryItem(h)}
+                          className="w-full text-left p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors"
                         >
-                          <div className="min-w-0 space-y-1">
+                          <div className="min-w-0 space-y-0.5">
                             <p className="text-sm font-bold text-slate-900 truncate">{h.prompt}</p>
                             <p className="text-[11px] text-slate-500">{dateText}</p>
                           </div>
