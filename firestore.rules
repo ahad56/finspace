@@ -29,6 +29,12 @@ service cloud.firestore {
         (isShareholder() && semesterId in request.auth.token.assignedSemesterIds)
       );
     }
+    function validChatPayload() {
+      return (
+        (request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000) ||
+        (request.resource.data.audioData is string && request.resource.data.audioData.size() > 0 && request.resource.data.audioData.size() <= 350000)
+      );
+    }
 
     match /users/{userId} {
       allow read: if isSignedIn() && (
@@ -98,9 +104,10 @@ service cloud.firestore {
       allow create: if isActive()
         && (request.resource.data.roomId == 'ALL' || sameSemester(request.resource.data.roomId))
         && request.resource.data.senderUid == request.auth.uid
-        && request.resource.data.text is string
-        && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() <= 1000;
+        && validChatPayload();
+      allow update: if isActive()
+        && (resource.data.roomId == 'ALL' || sameSemester(resource.data.roomId))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']);
       allow delete: if isAdmin() || resource.data.senderUid == request.auth.uid;
     }
 
@@ -109,9 +116,10 @@ service cloud.firestore {
       allow create: if isActive()
         && request.resource.data.senderUid == request.auth.uid
         && request.auth.uid in request.resource.data.participants
-        && request.resource.data.text is string
-        && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() <= 1000;
+        && validChatPayload();
+      allow update: if isActive()
+        && request.auth.uid in resource.data.participants
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']);
       allow delete: if isAdmin() || resource.data.senderUid == request.auth.uid;
     }
 
