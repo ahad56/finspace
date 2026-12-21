@@ -2,27 +2,34 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-  ArrowUp,
-  ArrowDown,
+  Activity,
+  Award,
+  Briefcase,
   CheckCircle2,
-  Flame,
-  Lightbulb,
-  Send,
+  RotateCcw,
   Sliders,
   Target,
-  Trophy,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 
-export interface ConceptLabData {
+export interface InteractiveSimData {
+  modeType?: string;
   conceptTitle: string;
-  coreInsight: string;
-  stage1_sequence: {
-    instruction: string;
-    correctSteps: string[];
-    whyItMatters: string;
-  };
-  stage2_simulator: {
+  simType?: string;
+  role?: string;
+  objective: string;
+  scenarioSetup: string;
+  decisions?: {
+    id: string;
+    prompt: string;
+    options: {
+      label: string;
+      impactScore: number;
+      outcomeSummary: string;
+      theoryReason: string;
+    }[];
+  }[];
+  simulator?: {
     title: string;
     missionText: string;
     formula: string;
@@ -39,16 +46,15 @@ export interface ConceptLabData {
       defaultVal: number;
       unit: string;
     }[];
-    insight: string;
   };
-  stage3_case: {
-    scenario: string;
-    hints: string[];
-    idealExplanation: string;
+  completionReport?: {
+    theoryExplanation: string;
+    decisionPrinciples: string[];
+    keyFormulas: string[];
+    learningRecap: string;
   };
 }
 
-// Safe recursive-descent math parser (no eval!)
 function safeEvalFormula(expr: string, vars: Record<string, number>): number {
   try {
     let cleaned = expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/\*\*/g, '^');
@@ -105,262 +111,248 @@ function safeEvalFormula(expr: string, vars: Record<string, number>): number {
       return Number.isFinite(num) ? num : 0;
     }
 
-    const result = parseExpr();
-    return Number.isFinite(result) ? result : 0;
+    const res = parseExpr();
+    return Number.isFinite(res) ? res : 0;
   } catch {
     return 0;
   }
 }
 
-export function AiStudyGame({
-  lab,
-  authToken,
-  outputLanguage,
-}: {
-  lab: ConceptLabData;
-  authToken: string;
-  outputLanguage: 'en' | 'bn' | 'mix';
-}) {
-  const [stage, setStage] = useState<1 | 2 | 3>(1);
-  const [xp, setXp] = useState(0);
+export function AiStudyGame({ sim }: { sim: InteractiveSimData }) {
+  const [step, setStep] = useState<'scenario' | 'model' | 'report'>('scenario');
+  const [pickedDecisions, setPickedDecisions] = useState<Record<string, number>>({});
 
-  // Stage 1: Sequence Ordering
-  const [order, setOrder] = useState<string[]>(() => {
-    const copy = [...(lab.stage1_sequence?.correctSteps ?? [])];
-    return copy.length > 1 ? [copy[copy.length - 1], ...copy.slice(0, -1)].reverse() : copy;
-  });
-  const [s1Solved, setS1Solved] = useState(false);
-  const [s1Msg, setS1Msg] = useState('');
-
-  // Stage 2: Simulator Sliders
   const [vals, setVals] = useState<Record<string, number>>(() => {
     const init: Record<string, number> = {};
-    lab.stage2_simulator?.variables?.forEach((v) => {
+    sim.simulator?.variables?.forEach((v) => {
       init[v.key] = v.defaultVal;
     });
     return init;
   });
-  const [s2Solved, setS2Solved] = useState(false);
 
-  // Stage 3: Open Case Solver
-  const [hintIdx, setHintIdx] = useState(0);
-  const [solution, setSolution] = useState('');
-  const [evalBusy, setEvalBusy] = useState(false);
-  const [evalRes, setEvalRes] = useState<{
-    scoreOutOf10: number;
-    verdict: string;
-    feedback: string;
-    modelTakeaway: string;
-  } | null>(null);
+  const decisions = sim.decisions ?? [];
+  const allDecisionsPicked = decisions.every((d) => pickedDecisions[d.id] !== undefined);
 
-  const moveStep = (i: number, dir: -1 | 1) => {
-    if (s1Solved) return;
-    const j = i + dir;
-    if (j < 0 || j >= order.length) return;
-    const next = [...order];
-    [next[i], next[j]] = [next[j], next[i]];
-    setOrder(next);
-  };
-
-  const checkStage1 = () => {
-    const correct = lab.stage1_sequence.correctSteps;
-    const match = order.every((item, idx) => item === correct[idx]);
-    if (match) {
-      setS1Solved(true);
-      setXp((x) => x + 30);
-      setS1Msg('Perfect logical sequence! +30 XP');
-    } else {
-      setS1Msg('Not quite in order yet—think about which step must happen before the next!');
-    }
-  };
+  const decisionScore = decisions.reduce((sum, d) => {
+    const idx = pickedDecisions[d.id];
+    if (idx === undefined) return sum;
+    return sum + (d.options[idx]?.impactScore ?? 0);
+  }, 0);
 
   const simOutput = useMemo(
-    () => safeEvalFormula(lab.stage2_simulator?.formula || '0', vals),
-    [lab.stage2_simulator?.formula, vals]
+    () => safeEvalFormula(sim.simulator?.formula || '0', vals),
+    [sim.simulator?.formula, vals]
   );
 
-  const inTarget =
-    simOutput >= (lab.stage2_simulator?.targetMin ?? 0) &&
-    simOutput <= (lab.stage2_simulator?.targetMax ?? 0);
+  const targetMin = sim.simulator?.targetMin ?? 0;
+  const targetMax = sim.simulator?.targetMax ?? 0;
+  const inTarget = simOutput >= targetMin && simOutput <= targetMax;
 
-  const verifyStage2 = () => {
-    if (inTarget && !s2Solved) {
-      setS2Solved(true);
-      setXp((x) => x + 40);
-    }
-  };
-
-  const submitCase = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!solution.trim()) return;
-    setEvalBusy(true);
-    try {
-      const res = await fetch('/api/ai/study', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
-        body: JSON.stringify({
-          mode: 'evaluate_case',
-          casePrompt: lab.stage3_case.scenario,
-          userSolution: solution,
-          outputLanguage,
-        }),
+  // Dynamic sensitivity bars across the first variable
+  const primaryVar = sim.simulator?.variables?.[0];
+  const chartPoints = useMemo(() => {
+    if (!primaryVar || !sim.simulator?.formula) return [];
+    const count = 6;
+    const arr: { label: string; value: number; isCurrent: boolean }[] = [];
+    for (let i = 0; i < count; i++) {
+      const vVal = Math.round(
+        primaryVar.min + ((primaryVar.max - primaryVar.min) * i) / (count - 1)
+      );
+      const out = safeEvalFormula(sim.simulator.formula, { ...vals, [primaryVar.key]: vVal });
+      const currentVal = vals[primaryVar.key] ?? primaryVar.defaultVal;
+      const dist = Math.abs(currentVal - vVal);
+      const threshold = (primaryVar.max - primaryVar.min) / (count * 1.4);
+      arr.push({
+        label: `${vVal}`,
+        value: out,
+        isCurrent: dist <= threshold,
       });
-      const data = await res.json();
-      if (data.evaluation) {
-        setEvalRes(data.evaluation);
-        setXp((x) => x + (data.evaluation.scoreOutOf10 ?? 5) * 3);
-      }
-    } finally {
-      setEvalBusy(false);
     }
-  };
+    return arr;
+  }, [primaryVar, sim.simulator?.formula, vals]);
 
-  const simPct = Math.min(
-    100,
-    Math.max(4, Math.round((simOutput / Math.max(1, lab.stage2_simulator?.targetMax * 1.2)) * 100))
-  );
+  const maxChartVal = Math.max(1, targetMax, ...chartPoints.map((p) => p.value));
+
+  const resetExperiment = () => {
+    setPickedDecisions({});
+    const init: Record<string, number> = {};
+    sim.simulator?.variables?.forEach((v) => {
+      init[v.key] = v.defaultVal;
+    });
+    setVals(init);
+    setStep('scenario');
+  };
 
   return (
     <div className="space-y-4 animate-fs-in">
-      {/* Lab HUD */}
-      <div className="p-3.5 rounded-2xl bg-[#0A2259] text-white flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-xs font-bold">{lab.conceptTitle}</p>
-          <p className="text-[11px] text-white/80">{lab.coreInsight}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 text-amber-300 text-xs font-bold">
-            <Trophy size={13} /> {xp} XP
+      {/* Simulation Briefing Header */}
+      <div className="p-4 rounded-2xl bg-[#0A2259] text-white space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-200">
+            <Briefcase size={14} /> {sim.role || 'Interactive Simulation'}
           </span>
+          <Badge variant="active">{sim.simType || 'VIRTUAL LAB'}</Badge>
         </div>
+        <h3 className="text-base sm:text-lg font-extrabold">{sim.conceptTitle}</h3>
+        <p className="text-xs sm:text-sm text-white/85 leading-relaxed">
+          <strong>Objective:</strong> {sim.objective}
+        </p>
       </div>
 
-      {/* Stage Switcher */}
+      {/* Stage Tabs */}
       <div className="grid grid-cols-3 gap-2">
         {[
-          { num: 1 as const, label: '1. Logic Chain', done: s1Solved },
-          { num: 2 as const, label: '2. Math Simulator', done: s2Solved },
-          { num: 3 as const, label: '3. Case Solver', done: Boolean(evalRes) },
-        ].map((st) => (
+          { id: 'scenario' as const, label: '1. Decision Lab', done: allDecisionsPicked },
+          { id: 'model' as const, label: '2. Live Model', done: inTarget },
+          { id: 'report' as const, label: '3. Report', done: step === 'report' },
+        ].map((t) => (
           <button
-            key={st.num}
+            key={t.id}
             type="button"
-            onClick={() => setStage(st.num)}
-            className={`p-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all ${
-              stage === st.num
+            onClick={() => setStep(t.id)}
+            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+              step === t.id
                 ? 'bg-[#6D4AFF] text-white border-[#6D4AFF]'
-                : st.done
+                : t.done
                 ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-300'
-                : 'bg-slate-50 text-slate-600 border-slate-200'
+                : 'bg-slate-50 dark:bg-[#181624] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
             }`}
           >
-            {st.done && <CheckCircle2 size={13} />}
-            <span className="truncate">{st.label}</span>
+            {t.done && <CheckCircle2 size={13} />}
+            <span className="truncate">{t.label}</span>
           </button>
         ))}
       </div>
 
-      {/* STAGE 1: LOGICAL SEQUENCE BUILDER */}
-      {stage === 1 && (
-        <div className="space-y-3 animate-fs-in">
-          <p className="text-xs font-semibold text-slate-700">{lab.stage1_sequence.instruction}</p>
-          <div className="space-y-2">
-            {order.map((stepText, idx) => (
-              <div
-                key={idx}
-                className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="h-6 w-6 rounded-full bg-[#6D4AFF] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-                    {idx + 1}
-                  </span>
-                  <p className="text-xs sm:text-sm text-slate-800">{stepText}</p>
+      {/* STAGE 1: REAL-LIFE SCENARIO DECISIONS */}
+      {step === 'scenario' && (
+        <div className="space-y-4 animate-fs-in">
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#181624] border border-slate-200 dark:border-white/10 text-sm text-slate-800 dark:text-slate-100 leading-relaxed">
+            {sim.scenarioSetup}
+          </div>
+
+          {decisions.map((d, dIdx) => {
+            const chosenIdx = pickedDecisions[d.id];
+            const chosenOpt = chosenIdx !== undefined ? d.options[chosenIdx] : null;
+            return (
+              <div key={d.id} className="p-4 rounded-2xl bg-white dark:bg-[#14121E] border border-slate-200 dark:border-white/10 space-y-3">
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                  Decision {dIdx + 1}: {d.prompt}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {d.options.map((opt, oIdx) => {
+                    const active = chosenIdx === oIdx;
+                    return (
+                      <button
+                        key={oIdx}
+                        type="button"
+                        onClick={() => setPickedDecisions((p) => ({ ...p, [d.id]: oIdx }))}
+                        className={`p-3 rounded-xl border text-left text-xs sm:text-sm font-semibold transition-all ${
+                          active
+                            ? 'bg-[#6D4AFF] text-white border-[#6D4AFF]'
+                            : 'bg-slate-50 dark:bg-[#1C1A29] text-slate-800 dark:text-slate-100 border-slate-200 dark:border-white/10 hover:border-[#6D4AFF]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
-                {!s1Solved && (
-                  <div className="flex gap-1 shrink-0">
-                    <button type="button" onClick={() => moveStep(idx, -1)} className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600">
-                      <ArrowUp size={13} />
-                    </button>
-                    <button type="button" onClick={() => moveStep(idx, 1)} className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600">
-                      <ArrowDown size={13} />
-                    </button>
+
+                {chosenOpt && (
+                  <div className="p-3.5 rounded-xl bg-violet-50 dark:bg-[#1D1930] border border-violet-200 dark:border-violet-500/30 space-y-1 text-xs sm:text-sm animate-fs-in">
+                    <p className="font-bold text-[#6D4AFF] dark:text-violet-300">
+                      Consequence (Impact: +{chosenOpt.impactScore} pts)
+                    </p>
+                    <p className="text-slate-800 dark:text-slate-100">{chosenOpt.outcomeSummary}</p>
+                    <p className="text-slate-600 dark:text-slate-300 text-xs">
+                      <strong>Theory Link:</strong> {chosenOpt.theoryReason}
+                    </p>
                   </div>
                 )}
               </div>
-            ))}
-          </div>
+            );
+          })}
 
-          {s1Msg && (
-            <div className={`p-3 rounded-xl text-xs font-medium border ${s1Solved ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
-              {s1Msg}
-              {s1Solved && <p className="mt-1 text-slate-700">{lab.stage1_sequence.whyItMatters}</p>}
-            </div>
+          {sim.simulator && (
+            <button
+              type="button"
+              onClick={() => setStep('model')}
+              className="px-4 py-2.5 rounded-xl bg-[#0A2259] text-white text-xs sm:text-sm font-semibold"
+            >
+              Proceed to Interactive Variable Model →
+            </button>
           )}
-
-          <div className="flex gap-2">
-            {!s1Solved ? (
-              <button type="button" onClick={checkStage1} className="px-4 py-2 rounded-xl bg-[#0A2259] text-white text-xs font-semibold">
-                Verify Logic Order
-              </button>
-            ) : (
-              <button type="button" onClick={() => setStage(2)} className="px-4 py-2 rounded-xl bg-[#6D4AFF] text-white text-xs font-semibold">
-                Proceed to Interactive Simulator →
-              </button>
-            )}
-          </div>
         </div>
       )}
 
-      {/* STAGE 2: LIVE MATHEMATICAL / THEORY SIMULATOR */}
-      {stage === 2 && (
+      {/* STAGE 2: DYNAMIC INTERACTIVE MODEL & LIVE CHART */}
+      {step === 'model' && sim.simulator && (
         <div className="space-y-4 animate-fs-in">
-          <div className="p-3.5 rounded-xl bg-violet-50/70 dark:bg-violet-500/10 border border-violet-200 dark:border-violet-500/30 flex items-start gap-2.5">
-            <Target size={16} className="text-[#6D4AFF] shrink-0 mt-0.5" />
-            <div className="text-xs space-y-1">
-              <p className="font-bold text-[#0A2259]">{lab.stage2_simulator.title}</p>
-              <p className="text-slate-700">{lab.stage2_simulator.missionText}</p>
-              <p className="font-semibold text-[#6D4AFF] dark:text-violet-300 tabular-nums">
-                Target Zone: {lab.stage2_simulator.outputUnit}
-                {lab.stage2_simulator.targetMin.toLocaleString()} – {lab.stage2_simulator.outputUnit}
-                {lab.stage2_simulator.targetMax.toLocaleString()}
+          <div className="p-4 rounded-2xl bg-violet-50 dark:bg-[#1D1930] border border-violet-200 dark:border-violet-500/30 flex items-start gap-2.5">
+            <Target size={18} className="text-[#6D4AFF] dark:text-violet-300 shrink-0 mt-0.5" />
+            <div className="text-xs sm:text-sm space-y-1">
+              <p className="font-bold text-slate-900 dark:text-white">{sim.simulator.title}</p>
+              <p className="text-slate-700 dark:text-slate-200">{sim.simulator.missionText}</p>
+              <p className="font-bold text-[#6D4AFF] dark:text-violet-300 tabular-nums">
+                Target Range: {sim.simulator.outputUnit}
+                {targetMin.toLocaleString()} – {sim.simulator.outputUnit}
+                {targetMax.toLocaleString()}
               </p>
             </div>
           </div>
 
-          {/* Live Output & Animated Bar */}
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#181624] border border-slate-200 dark:border-white/10 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-600">
-                {lab.stage2_simulator.outputLabel}
+              <span className="text-xs font-bold uppercase text-slate-500 flex items-center gap-1.5">
+                <Activity size={14} className="text-[#6D4AFF]" /> {sim.simulator.outputLabel}
               </span>
               <Badge variant={inTarget ? 'paid' : 'partial'}>
-                {inTarget ? 'TARGET REACHED' : 'ADJUST SLIDERS'}
+                {inTarget ? 'MISSION TARGET ACHIEVED' : 'EXPERIMENT WITH VARIABLES'}
               </Badge>
             </div>
-            <p className="text-2xl font-extrabold text-slate-900 tabular-nums">
-              {lab.stage2_simulator.outputUnit}
+
+            <p className="text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+              {sim.simulator.outputUnit}
               {simOutput.toLocaleString(undefined, { maximumFractionDigits: 2 })}
             </p>
-            <div className="h-3 w-full bg-slate-200/70 dark:bg-white/10 rounded-full overflow-hidden">
-              <div
-                className={`h-full transition-all duration-300 rounded-full ${
-                  inTarget ? 'bg-emerald-500' : 'bg-[#6D4AFF]'
-                }`}
-                style={{ width: `${simPct}%` }}
-              />
-            </div>
-            <p className="text-[11px] font-mono text-slate-500">
-              Formula: {lab.stage2_simulator.formula}
-            </p>
+
+            {/* Live Sensitivity Bar Chart */}
+            {chartPoints.length > 0 && (
+              <div className="pt-2">
+                <p className="text-[11px] font-semibold text-slate-500 mb-2">
+                  Live Sensitivity Curve ({primaryVar?.label})
+                </p>
+                <div className="grid grid-cols-6 gap-2 items-end h-28">
+                  {chartPoints.map((pt, i) => {
+                    const hPct = Math.max(10, Math.round((Math.max(0, pt.value) / maxChartVal) * 100));
+                    return (
+                      <div key={i} className="flex flex-col items-center gap-1 h-full justify-end">
+                        <div className="w-full max-w-[28px] flex-1 flex items-end bg-slate-200/70 dark:bg-white/10 rounded-t-md overflow-hidden">
+                          <div
+                            style={{ height: `${hPct}%` }}
+                            className={`w-full rounded-t-md transition-all duration-300 ${
+                              pt.isCurrent ? 'bg-emerald-500' : 'bg-[#6D4AFF]'
+                            }`}
+                          />
+                        </div>
+                        <span className="text-[10px] font-semibold text-slate-500 tabular-nums">{pt.label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <p className="text-[11px] font-mono text-slate-500">Formula: {sim.simulator.formula}</p>
           </div>
 
-          {/* Interactive Sliders */}
           <div className="space-y-3">
-            {lab.stage2_simulator.variables.map((v) => (
+            {sim.simulator.variables.map((v) => (
               <div key={v.key} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-700 inline-flex items-center gap-1.5">
-                    <Sliders size={12} className="text-[#6D4AFF]" /> {v.label}
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+                    <Sliders size={13} className="text-[#6D4AFF]" /> {v.label}
                   </span>
                   <span className="font-bold text-[#6D4AFF] dark:text-violet-300 tabular-nums">
                     {vals[v.key]} {v.unit}
@@ -372,103 +364,73 @@ export function AiStudyGame({
                   max={v.max}
                   step={v.step}
                   value={vals[v.key] ?? v.defaultVal}
-                  onChange={(e) =>
-                    setVals((prev) => ({ ...prev, [v.key]: Number(e.target.value) }))
-                  }
+                  onChange={(e) => setVals((p) => ({ ...p, [v.key]: Number(e.target.value) }))}
                   className="w-full accent-[#6D4AFF]"
                 />
               </div>
             ))}
           </div>
 
-          <p className="text-xs text-slate-600">{lab.stage2_simulator.insight}</p>
-
-          <div className="flex gap-2">
-            {!s2Solved ? (
-              <button
-                type="button"
-                disabled={!inTarget}
-                onClick={verifyStage2}
-                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold disabled:opacity-40"
-              >
-                Lock In Target (+40 XP)
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setStage(3)}
-                className="px-4 py-2 rounded-xl bg-[#6D4AFF] text-white text-xs font-semibold"
-              >
-                Final Stage: Solve Case Challenge →
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => setStep('report')}
+            className="px-4 py-2.5 rounded-xl bg-[#0A2259] text-white text-xs sm:text-sm font-semibold"
+          >
+            View Simulation Completion Report →
+          </button>
         </div>
       )}
 
-      {/* STAGE 3: THOUGHTFUL CASE / NUMERICAL SOLVER */}
-      {stage === 3 && (
-        <div className="space-y-3 animate-fs-in">
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase text-[#6D4AFF]">
-              <Flame size={13} /> Think &amp; Solve Challenge
-            </span>
-            <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">
-              {lab.stage3_case.scenario}
-            </p>
+      {/* STAGE 3: SIMULATION COMPLETION REPORT */}
+      {step === 'report' && (
+        <div className="space-y-4 animate-fs-in">
+          <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-[#11221B] border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Award size={22} className="text-emerald-600 dark:text-emerald-300" />
+              <div>
+                <p className="text-sm font-bold text-slate-900 dark:text-white">Simulation Completion Report</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Decision Score: {decisionScore} pts • Model Target: {inTarget ? 'Achieved' : 'Explored'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={resetExperiment}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-[#181624] border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            >
+              <RotateCcw size={13} /> Experiment Again
+            </button>
           </div>
 
-          {hintIdx > 0 && (
-            <div className="space-y-1.5">
-              {lab.stage3_case.hints.slice(0, hintIdx).map((h, i) => (
-                <div key={i} className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200 text-xs text-slate-700 flex items-start gap-2">
-                  <Lightbulb size={14} className="text-amber-500 shrink-0 mt-0.5" />
-                  <span>{h}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <form onSubmit={submitCase} className="space-y-2.5">
-            <textarea
-              rows={3}
-              required
-              value={solution}
-              onChange={(e) => setSolution(e.target.value)}
-              placeholder="Write your step-by-step calculation or reasoning here..."
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl"
-            />
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="submit"
-                disabled={evalBusy}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A2259] text-white text-xs font-semibold disabled:opacity-60"
-              >
-                <Send size={13} /> {evalBusy ? 'Mentor Reviewing...' : 'Submit to AI Mentor'}
-              </button>
-              {hintIdx < (lab.stage3_case.hints?.length ?? 0) && (
-                <button
-                  type="button"
-                  onClick={() => setHintIdx((i) => i + 1)}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
-                >
-                  <Lightbulb size={13} /> Show Hint
-                </button>
-              )}
-            </div>
-          </form>
-
-          {evalRes && (
-            <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 space-y-2 animate-fs-in">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                  {evalRes.verdict}
-                </span>
-                <Badge variant="paid">Score: {evalRes.scoreOutOf10} / 10</Badge>
+          {sim.completionReport && (
+            <div className="space-y-3">
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#181624] border border-slate-200 dark:border-white/10 space-y-1.5">
+                <p className="text-xs font-bold uppercase text-[#6D4AFF] dark:text-violet-300">Underlying Academic Theory</p>
+                <p className="text-sm sm:text-[15px] text-slate-800 dark:text-slate-100 leading-relaxed">
+                  {sim.completionReport.theoryExplanation}
+                </p>
               </div>
-              <p className="text-xs text-slate-700 leading-relaxed">{evalRes.feedback}</p>
-              <div className="p-2.5 rounded-xl bg-white border border-slate-200/70 text-xs text-slate-700">
-                <strong>Model Answer:</strong> {evalRes.modelTakeaway}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-4 rounded-2xl bg-white dark:bg-[#14121E] border border-slate-200 dark:border-white/10 space-y-1.5">
+                  <p className="text-xs font-bold uppercase text-slate-500">Decision Principles</p>
+                  <ul className="space-y-1 text-sm text-slate-800 dark:text-slate-100">
+                    {sim.completionReport.decisionPrinciples?.map((p, i) => <li key={i}>• {p}</li>)}
+                  </ul>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#0A2259] text-white space-y-1.5">
+                  <p className="text-xs font-bold uppercase text-violet-200">Key Formulas</p>
+                  <ul className="space-y-1 font-mono text-xs sm:text-sm">
+                    {sim.completionReport.keyFormulas?.map((f, i) => <li key={i}>• {f}</li>)}
+                  </ul>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-violet-50 dark:bg-[#1D1930] border border-violet-200 dark:border-violet-500/30 text-sm text-slate-800 dark:text-slate-100">
+                <strong className="text-[#6D4AFF] dark:text-violet-300">Learning Recap: </strong>
+                {sim.completionReport.learningRecap}
               </div>
             </div>
           )}
