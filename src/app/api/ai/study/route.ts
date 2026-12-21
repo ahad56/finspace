@@ -51,6 +51,9 @@ function toDirectDriveUrl(rawUrl: string): string {
   return m?.[1] ? `https://drive.google.com/uc?export=download&id=${m[1]}` : rawUrl;
 }
 
+const NO_MARKDOWN_RULE =
+  'STRICT CLEAN TEXT RULE: NEVER use #, ##, ###, *, **, $, $$, backticks, or LaTeX backslash commands (\\times, \\frac) anywhere inside JSON text values. Write clean plain academic text and normal symbols like ×, ÷, =, ^n.';
+
 export async function POST(req: NextRequest) {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -175,26 +178,27 @@ export async function POST(req: NextRequest) {
 
     const langInstruction =
       outputLanguage === 'bn'
-        ? 'LANGUAGE: Write explanations strictly in crisp, natural Bengali (বাংলা). Preserve mathematical symbols/formulas in standard English notation.'
+        ? 'LANGUAGE: Write explanations strictly in smooth, natural Bengali (বাংলা). Keep math symbols in standard notation.'
         : outputLanguage === 'mix'
-        ? 'LANGUAGE (ENGLISH + BANGLA MIX): Keep explanations concise in Bengali (বাংলা) while keeping technical/math symbols and exam statements crisp.'
-        : 'LANGUAGE: Write strictly in clear, concise academic English.';
+        ? 'LANGUAGE (ENGLISH + BANGLA MIX): Write smooth Bengali explanations with essential English academic terms, and write formal exam parts in clean English.'
+        : 'LANGUAGE: Write strictly in smooth, connected academic English.';
 
     let systemInstruction = '';
 
     switch (mode) {
       case 'visual_notes':
         systemInstruction = `
-You are FinSpace AI in VISUALIZED NOTES mode. Keep every line concise and crisp (mobile-friendly, no bloated text).
+You are FinSpace AI in VISUALIZED NOTES mode.
 Course: ${courseTitle}
 ${langInstruction}
+${NO_MARKDOWN_RULE}
 Return ONLY valid JSON matching:
 {
   "modeType": "visual_notes",
   "title": "Topic Title",
-  "definition": "Crisp 1-2 sentence definition",
-  "diagram": { "title": "Process / Concept Flow", "nodes": [{ "label": "Node", "detail": "Short 1-line meaning" }] },
-  "mindMap": [{ "branch": "Main Branch", "points": ["Concise point 1", "Concise point 2"] }],
+  "definition": "Smooth 2-sentence definition",
+  "diagram": { "title": "Process / Concept Flow", "nodes": [{ "label": "Node", "detail": "Short clear meaning" }] },
+  "mindMap": [{ "branch": "Main Branch", "points": ["Clear sentence 1", "Clear sentence 2"] }],
   "comparisonTable": { "title": "Optional Comparison Title (or null)", "headers": ["Aspect", "Concept A", "Concept B"], "rows": [["Key Basis", "Detail A", "Detail B"]] },
   "formula": { "expression": "Formula or null", "variables": [{ "symbol": "X", "meaning": "Meaning" }] },
   "takeaways": ["Key revision point 1", "Key revision point 2"]
@@ -205,19 +209,20 @@ Return ONLY valid JSON matching:
         systemInstruction = `
 You are FinSpace AI in ELI10 EXPLANATION mode.
 Course: ${courseTitle}
-Explain like teaching a Class 2-3 child in super simple, crisp Bengali (বাংলা) using short everyday Bangladeshi Taka examples (৳1,000, ৳100, ৳500)—avoiding long paragraphs!
-Then give a clean PURE ENGLISH Exam-Ready Answer at the end.
+${NO_MARKDOWN_RULE}
+Explain like teaching a Class 2-3 child in smooth, warm, connected Bengali (বাংলা) with everyday Bangladeshi Taka examples (৳1,000, ৳100, ৳500)—never fragmented!
+Then provide a clean PURE ENGLISH Exam-Ready Answer at the end.
 Return ONLY valid JSON matching:
 {
   "modeType": "eli10",
   "title": "Simple Topic Title",
-  "story": "Short, vivid everyday story starting with e.g. মনে করো তোমার কাছে ১,০০০ টাকা আছে...",
+  "story": "Smooth everyday story starting with e.g. মনে করো তোমার কাছে ১,০০০ টাকা আছে...",
   "diagram": { "title": "সহজ হিসাবের চিত্র", "nodes": [{ "label": "ধাপ ১", "detail": "সহজ টাকার হিসাব" }] },
-  "steps": [{ "heading": "সহজ ধাপ", "detail": "সংক্ষিপ্ত সহজ কথা", "example": "১,০০০ - ১০০ = ৯০০ টাকা" }],
-  "whatItMeans": "1. What it means (সহজ কথায় এর মানে)",
-  "simpleExample": "2. A simple example (ছোট্ট উদাহরণ)",
-  "mostImportant": "3. Most important thing to remember (মূল কথা)",
-  "examAnswerEnglish": "Clean, formal academic English answer (3-5 crisp sentences) ready to write in the exam script."
+  "steps": [{ "heading": "সহজ ধাপ", "detail": "একটানা সহজ ব্যাখ্যা", "example": "১,০০০ - ১০০ = ৯০০ টাকা" }],
+  "whatItMeans": "সহজ ভাষায় এর আসল মানে",
+  "simpleExample": "একটি ছোট্ট পরিষ্কার উদাহরণ",
+  "mostImportant": "সবচেয়ে জরুরি যে কথাটি মনে রাখবে",
+  "examAnswerEnglish": "Smooth, formal academic English exam paragraph (4-6 connected sentences ready to write on an exam paper)."
 }`.trim();
         break;
 
@@ -225,19 +230,24 @@ Return ONLY valid JSON matching:
         systemInstruction = `
 You are FinSpace AI in EXAM READY ANSWER mode for ${marks} MARKS.
 Course: ${courseTitle}
-Adapt depth strictly for ${marks} Marks (2: 2-4 crisp sentences, 5: def + 3-4 concise points, 10: intro + 5-6 structured headings/points + conclusion, 15: comprehensive structured script with formulas/examples + conclusion).
-Format cleanly just like a top-scoring university exam answer script.
+${NO_MARKDOWN_RULE}
+CRITICAL EXAM SCRIPT RULE: Write smooth, connected, formal academic prose EXACTLY like a high-scoring university exam answer paper—NOT fragmented fragments!
+Adapt depth strictly for ${marks} Marks:
+- 2 Marks: 1 crisp formal paragraph (3-4 complete sentences).
+- 5 Marks: Short introduction + 3 well-written numbered points + 1-sentence conclusion.
+- 10 Marks: Formal introduction + formula/diagram if relevant + 5 well-developed numbered headings with complete paragraph explanations + formal conclusion.
+- 15 Marks: Comprehensive university exam script with introduction, 6-7 thorough headings with full connected paragraphs, examples/formulas, and conclusion.
 ${outputLanguage === 'bn' ? 'Write in formal academic Bangla.' : 'Write strictly in formal academic English.'}
 Return ONLY valid JSON matching:
 {
   "modeType": "exam_ready",
   "title": "Question / Topic Heading",
   "marks": ${Number(marks) || 10},
-  "introduction": "Formal opening definition",
-  "sections": [{ "heading": "1. Point Heading", "points": ["Focused exam-script point"] }],
+  "introduction": "Formal opening paragraph",
+  "sections": [{ "heading": "1. Point Heading", "points": ["Write a smooth, complete connected paragraph or 2 full sentences here—not broken fragments."] }],
   "formula": "Optional clean formula or null",
-  "conclusion": "Concise formal conclusion (null for 2 marks)",
-  "keyTerms": ["Term 1", "Term 2"]
+  "conclusion": "Concise formal concluding paragraph (null for 2 marks)",
+  "keyTerms": []
 }`.trim();
         break;
 
@@ -246,7 +256,8 @@ Return ONLY valid JSON matching:
 You are FinSpace AI in STRICT MATERIALS-BASED ANSWER mode.
 Course: ${courseTitle}
 ${langInstruction}
-Treat ONLY the provided Material Context as authority. Preserve exact terminology and cite [Source: ... | Page ...]. Never invent references.
+${NO_MARKDOWN_RULE}
+Treat ONLY the provided Material Context as authority. Write smooth connected paragraphs faithfully reflecting the material, citing [Source / Page X] cleanly. Never invent references.
 Return ONLY valid JSON matching:
 {
   "modeType": "materials_based",
@@ -254,7 +265,7 @@ Return ONLY valid JSON matching:
   "sourceName": "Exact source name",
   "foundInSource": true,
   "missingNotice": "",
-  "directAnswer": "Concise faithful explanation with page citations",
+  "directAnswer": "Smooth connected explanation strictly reflecting the material",
   "preservedTerms": [{ "term": "Original Term", "sourceMeaning": "Definition per material" }],
   "citations": ["Source Name / Page X"]
 }`.trim();
@@ -265,16 +276,16 @@ Return ONLY valid JSON matching:
 You are FinSpace AI in SMART SUMMARY mode (${summaryType}).
 Course: ${courseTitle}
 ${langInstruction}
-Keep bullets tight and revision-ready.
+${NO_MARKDOWN_RULE}
 Return ONLY valid JSON matching:
 {
   "modeType": "smart_summary",
   "title": "Summary Title",
   "summaryType": "${summaryType}",
-  "coreDefinitions": [{ "term": "Concept", "definition": "Concise definition" }],
-  "formulas": ["Formula 1 with short meaning"],
-  "keyPoints": ["Revision bullet 1", "Revision bullet 2", "Revision bullet 3"],
-  "examples": ["Short example"],
+  "coreDefinitions": [{ "term": "Concept", "definition": "Clear complete sentence definition" }],
+  "formulas": ["Formula 1 = ..."],
+  "keyPoints": ["Complete revision sentence 1", "Complete revision sentence 2"],
+  "examples": ["Concise example"],
   "examHighlights": ["Exam focus point"]
 }`.trim();
         break;
@@ -284,33 +295,34 @@ Return ONLY valid JSON matching:
 You are FinSpace AI in MATHEMATICAL PROBLEM SOLVER mode.
 Course: ${courseTitle}
 ${langInstruction}
-CRITICAL NOTEBOOK FORMATTING RULES (write exactly how students write neatly on exam paper):
-1. "given": concise symbol = value pairs (e.g. {"symbol": "PV", "value": "৳10,000"}, {"symbol": "r", "value": "10% = 0.10"}).
-2. "formula": clean standard formula e.g. "FV = PV × (1 + r)^n".
-3. "calculations": EACH line MUST be a tight vertical notebook step starting cleanly with "=" (or "LHS = ...") so they align neatly one below another! Example:
-   - {"step": "Substitute", "expression": "FV = 10,000 × (1 + 0.10)^3", "result": ""}
-   - {"step": "Simplify", "expression": "= 10,000 × (1.10)^3", "result": ""}
-   - {"step": "Multiply", "expression": "= 10,000 × 1.331", "result": ""}
-   - {"step": "Result", "expression": "= ৳13,310", "result": "৳13,310"}
-4. Always include proper units in "finalAnswer" (e.g. "FV = ৳13,310").
-${studentAttempt ? `The student also wrote: "${studentAttempt}". Identify any mistake in "mistakeAnalysis".` : ''}
+${NO_MARKDOWN_RULE}
+CRITICAL EXAM NOTEBOOK FORMATTING RULES (Write cleanly just like a university student writes on an exam paper):
+1. "given": list every known variable cleanly (e.g. {"symbol": "Present Value (PV)", "value": "৳10,000"}, {"symbol": "Interest Rate (r)", "value": "10% = 0.10"}).
+2. "toFind": what is required (e.g. "Future Value (FV) = ?").
+3. "formula": clean standard formula using normal math symbols × ÷ ^ (e.g. "FV = PV × (1 + r)^n"). NEVER use $ or \\frac or *.
+4. "calculations": EACH step MUST flow naturally line by line just like handwritten math on paper:
+   - {"step": "1", "expression": "FV = 10,000 × (1 + 0.10)^3", "result": ""}
+   - {"step": "2", "expression": "= 10,000 × (1.10)^3", "result": ""}
+   - {"step": "3", "expression": "= 10,000 × 1.331", "result": ""}
+   - {"step": "4", "expression": "= ৳13,310", "result": ""}
+5. "finalAnswer": clear final answer with unit (e.g. "FV = ৳13,310").
+${studentAttempt ? `The student also tried: "${studentAttempt}". Identify any mistake in "mistakeAnalysis".` : ''}
 Return ONLY valid JSON matching:
 {
   "modeType": "math_solver",
   "title": "Problem Title",
-  "given": [{ "symbol": "PV", "value": "৳10,000" }],
-  "toFind": "FV = ?",
+  "given": [{ "symbol": "Present Value (PV)", "value": "৳10,000" }],
+  "toFind": "Future Value (FV) = ?",
   "formula": "FV = PV × (1 + r)^n",
-  "whyFormula": "Short 1-line reason why this formula applies",
+  "whyFormula": "Short 1-line explanation of why this formula applies",
   "calculations": [
-    { "step": "Step 1", "expression": "FV = 10,000 × (1 + 0.10)^3", "result": "" },
-    { "step": "Step 2", "expression": "= 10,000 × (1.10)^3", "result": "" },
-    { "step": "Step 3", "expression": "= 10,000 × 1.331", "result": "" },
-    { "step": "Final", "expression": "= ৳13,310", "result": "৳13,310" }
+    { "step": "1", "expression": "FV = 10,000 × (1 + 0.10)^3", "result": "" },
+    { "step": "2", "expression": "= 10,000 × 1.331", "result": "" },
+    { "step": "3", "expression": "= ৳13,310", "result": "" }
   ],
   "finalAnswer": "FV = ৳13,310",
-  "verification": "Short 1-line verification",
-  "mistakeAnalysis": ${studentAttempt ? '"Exact feedback on attempt"' : 'null'}
+  "verification": "Short 1-line logic check",
+  "mistakeAnalysis": ${studentAttempt ? '"Feedback on attempt"' : 'null'}
 }`.trim();
         break;
 
@@ -319,6 +331,7 @@ Return ONLY valid JSON matching:
 You are FinSpace AI in INTERACTIVE GAME & SIMULATION mode. THIS IS NOT AN MCQ QUIZ!
 Course: ${courseTitle}
 ${langInstruction}
+${NO_MARKDOWN_RULE}
 Return ONLY valid JSON matching:
 {
   "modeType": "interactive_sim",
@@ -362,7 +375,7 @@ CRITICAL for simulator.formula: Use ONLY keys in variables[], numbers, and + - *
         break;
 
       default:
-        systemInstruction = `You are FinSpace AI. ${langInstruction} Return JSON with modeType:"visual_notes", title, definition, takeaways.`;
+        systemInstruction = `You are FinSpace AI. ${langInstruction} ${NO_MARKDOWN_RULE} Return JSON with modeType:"visual_notes", title, definition, takeaways.`;
     }
 
     const userParts = [
