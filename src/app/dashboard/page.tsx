@@ -260,30 +260,10 @@ export default function DashboardPage() {
   }));
 
   const GRID_SHORTCUTS = [
-    {
-      href: '/materials',
-      title: 'Materials',
-      sub: 'Notes, PDFs & more',
-      icon: <FileText size={18} />,
-    },
-    {
-      href: '/routine',
-      title: 'Class Routine',
-      sub: `${todayClasses.length} classes today`,
-      icon: <Calendar size={18} />,
-    },
-    {
-      href: '/messages',
-      title: 'Messages',
-      sub: 'Group & voice chat',
-      icon: <MessageCircle size={18} />,
-    },
-    {
-      href: '/tour-fund',
-      title: 'Tour Fund',
-      sub: `Paid ৳${totalPaid.toLocaleString()}`,
-      icon: <Wallet size={18} />,
-    },
+    { href: '/materials', title: 'Materials', sub: 'Notes, PDFs & more', icon: <FileText size={18} /> },
+    { href: '/routine', title: 'Class Routine', sub: `${todayClasses.length} classes today`, icon: <Calendar size={18} /> },
+    { href: '/messages', title: 'Messages', sub: 'Group & voice chat', icon: <MessageCircle size={18} /> },
+    { href: '/tour-fund', title: 'Tour Fund', sub: `Paid ৳${totalPaid.toLocaleString()}`, icon: <Wallet size={18} /> },
   ];
 
   const SECONDARY_TOOLS = [
@@ -300,7 +280,7 @@ export default function DashboardPage() {
   return (
     <AppShell title="Home">
       <div className="space-y-5">
-        {/* 1. Greeting Header (Matches Mockup Top) */}
+        {/* 1. Greeting Header */}
         <section className="px-0.5 space-y-1 animate-fs-stagger-1">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
@@ -318,7 +298,7 @@ export default function DashboardPage() {
           </p>
         </section>
 
-        {/* 2. Featured Hero Banner -> FinSpace AI (Exact Hero Spot from Mockup) */}
+        {/* 2. Featured Hero Banner -> FinSpace AI */}
         <section className="animate-fs-stagger-1">
           <div className="bg-[#0A2259] text-white rounded-2xl p-5 sm:p-6 relative overflow-hidden shadow-md">
             <div className="relative z-10 max-w-md space-y-3">
@@ -326,8 +306,11 @@ export default function DashboardPage() {
                 <Bot size={13} /> FINSPACE AI TUTOR
               </span>
 
-              <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">
-                ELI10 • Visuals • Simulations
+              <h3 className="text-2xl sm:text-3xl font-extrabold tracking-[-0.025em] leading-[1.15]">
+                Meet Your{' '}
+                <span className="italic font-semibold text-violet-200 underline decoration-white/30 underline-offset-4">
+                  AI Study Partner
+                </span>
               </h3>
 
               <p className="text-xs sm:text-sm text-white/85 leading-relaxed">
@@ -346,7 +329,6 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            {/* Subtle Decorative Stacked Books SVG on Right (Preserves Mockup Silhouette) */}
             <div className="hidden xs:block sm:block absolute right-3 bottom-2 opacity-25 pointer-events-none">
               <svg viewBox="0 0 120 96" className="w-28 h-24 sm:w-36 sm:h-28">
                 <circle cx="84" cy="48" r="40" fill="none" stroke="#FFFFFF" strokeWidth="1.5" opacity="0.4" />
@@ -359,7 +341,7 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        {/* 3. "Your Progress" Card (Matches Mockup Ring + Progress Bar) */}
+        {/* 3. Your Progress Card */}
         <section className="space-y-2.5 animate-fs-stagger-2">
           <div className="flex items-center justify-between px-0.5">
             <h3 className="text-sm font-bold text-slate-900">Your Progress</h3>
@@ -369,18 +351,9 @@ export default function DashboardPage() {
           </div>
 
           <Card className="p-4 flex items-center gap-4">
-            {/* Compact Circular Ring */}
             <div className="relative h-16 w-16 shrink-0 flex items-center justify-center">
               <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
-                <circle
-                  cx="32"
-                  cy="32"
-                  r={ringR}
-                  fill="none"
-                  stroke="currentColor"
-                  className="text-slate-200 dark:text-white/10"
-                  strokeWidth="6"
-                />
+                <circle cx="32" cy="32" r={ringR} fill="none" stroke="currentColor" className="text-slate-200 dark:text-white/10" strokeWidth="6" />
                 <circle
                   cx="32"
                   cy="32"
@@ -394,9 +367,7 @@ export default function DashboardPage() {
                   className="transition-all duration-700 ease-out"
                 />
               </svg>
-              <span className="absolute text-xs font-extrabold text-slate-900 tabular-nums">
-                {headlinePct}%
-              </span>
+              <span className="absolute text-xs font-extrabold text-slate-900 tabular-nums">{headlinePct}%</span>
             </div>
 
             <div className="flex-1 min-w-0 space-y-2">
@@ -414,7 +385,7 @@ export default function DashboardPage() {
           </Card>
         </section>
 
-        {/* 4. 2x2 Feature Grid (Matches Mockup 4 Wide Shortcut Cards) */}
+        {/* 4. 2x2 Feature Grid */}
         <section className="grid grid-cols-2 gap-2.5 sm:gap-3 animate-fs-stagger-2">
           {GRID_SHORTCUTS.map((item) => (
             <Link key={item.href} href={item.href} className="group">
@@ -434,9 +405,8 @@ export default function DashboardPage() {
           ))}
         </section>
 
-        {/* 5. Side-by-Side Bottom Cards (Matches Mockup Recent Files | Today's Tasks & Reminder) */}
+        {/* 5. Side-by-Side Bottom Cards */}
         <section className="grid grid-cols-1 md:grid-cols-2 gap-3.5 animate-fs-stagger-3">
-          {/* Left: Recent Files */}
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">Recent Files</h3>
@@ -448,11 +418,7 @@ export default function DashboardPage() {
             {fetching ? (
               <div className="space-y-2"><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
             ) : recentMaterials.length === 0 ? (
-              <EmptyState
-                icon={<FileText size={16} />}
-                title="No files yet"
-                description="Materials uploaded for your semester appear here."
-              />
+              <EmptyState icon={<FileText size={16} />} title="No files yet" description="Materials uploaded for your semester appear here." />
             ) : (
               <div className="space-y-2.5">
                 {recentMaterials.slice(0, 3).map((m) => (
@@ -479,7 +445,6 @@ export default function DashboardPage() {
             )}
           </Card>
 
-          {/* Right: Today's Tasks & Upcoming Exam Reminder */}
           <Card className="p-4 flex flex-col justify-between space-y-3">
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
@@ -495,14 +460,8 @@ export default function DashboardPage() {
                 <div className="space-y-2">
                   {tasks.map((t) => (
                     <Link key={t.id} href="/workspace" className="flex items-center gap-2 text-xs text-slate-700 hover:text-slate-900">
-                      {t.done ? (
-                        <CheckSquare size={14} className="text-[#6D4AFF] shrink-0" />
-                      ) : (
-                        <Square size={14} className="text-slate-400 shrink-0" />
-                      )}
-                      <span className={`truncate ${t.done ? 'line-through text-slate-400' : ''}`}>
-                        {t.title}
-                      </span>
+                      {t.done ? <CheckSquare size={14} className="text-[#6D4AFF] shrink-0" /> : <Square size={14} className="text-slate-400 shrink-0" />}
+                      <span className={`truncate ${t.done ? 'line-through text-slate-400' : ''}`}>{t.title}</span>
                     </Link>
                   ))}
                 </div>
@@ -516,9 +475,7 @@ export default function DashboardPage() {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-slate-500">
-                  Add study goals in Workspace or check your Class Routine.
-                </p>
+                <p className="text-xs text-slate-500">Add study goals in Workspace or check your Class Routine.</p>
               )}
             </div>
 
@@ -542,7 +499,7 @@ export default function DashboardPage() {
           </Card>
         </section>
 
-        {/* 6. Existing Weekly Class Chart & Tour Fund Trend (Preserved Intact) */}
+        {/* 6. Weekly Class Chart & Tour Fund Trend */}
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fs-stagger-4">
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
@@ -550,9 +507,7 @@ export default function DashboardPage() {
                 <TrendingUp size={16} className="text-[#0B5ED7]" />
                 <h3 className="text-sm font-bold text-[#0A2259]">Weekly Class Overview</h3>
               </div>
-              <Link href="/routine" className="text-xs font-semibold text-[#0B5ED7] hover:underline">
-                Full Routine →
-              </Link>
+              <Link href="/routine" className="text-xs font-semibold text-[#0B5ED7] hover:underline">Full Routine →</Link>
             </div>
             <BarMiniChart bars={weeklyBars} />
           </Card>
@@ -560,15 +515,13 @@ export default function DashboardPage() {
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#0A2259]">Tour Contribution Trend</h3>
-              <Link href="/tour-fund" className="text-xs font-semibold text-[#0B5ED7] hover:underline">
-                Tour Ledger →
-              </Link>
+              <Link href="/tour-fund" className="text-xs font-semibold text-[#0B5ED7] hover:underline">Tour Ledger →</Link>
             </div>
             <TrendAreaChart points={trendPoints} />
           </Card>
         </section>
 
-        {/* 7. More Academic & Personal Tools (Preserved Intact) */}
+        {/* 7. More Academic & Personal Tools */}
         <section className="animate-fs-stagger-4">
           <CollapsibleSection
             title="More Academic & Personal Tools"
