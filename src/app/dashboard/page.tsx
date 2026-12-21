@@ -20,12 +20,13 @@ import {
   HelpCircle,
   TrendingUp,
   ChevronRight,
-  Search,
-  Clock,
-  MapPin,
   ExternalLink,
   MessageCircle,
-  BarChart3,
+  Bell,
+  Bot,
+  CheckSquare,
+  Square,
+  ArrowRight,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
@@ -35,7 +36,6 @@ import {
   CollapsibleSection,
   EmptyState,
   ProgressBar,
-  RingGauge,
   Skeleton,
   TrendAreaChart,
 } from '@/components/ui/Primitives';
@@ -62,6 +62,19 @@ interface MaterialItem {
   createdAt?: { seconds: number };
 }
 
+interface NoteTask {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
+interface ExamRow {
+  id: string;
+  courseCode: string;
+  examType: string;
+  date: string;
+}
+
 const WEEK_DAYS = [
   { full: 'Saturday', short: 'Sat' },
   { full: 'Sunday', short: 'Sun' },
@@ -82,7 +95,6 @@ export default function DashboardPage() {
   const { firebaseUser, profile, loading } = useAuth();
   const router = useRouter();
   const [fetching, setFetching] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
 
   const [totalPaid, setTotalPaid] = useState(0);
   const [totalDue, setTotalDue] = useState(0);
@@ -95,6 +107,8 @@ export default function DashboardPage() {
   const [hasAttendance, setHasAttendance] = useState(false);
   const [allRoutines, setAllRoutines] = useState<RoutineItem[]>([]);
   const [recentMaterials, setRecentMaterials] = useState<MaterialItem[]>([]);
+  const [tasks, setTasks] = useState<NoteTask[]>([]);
+  const [nextExam, setNextExam] = useState<ExamRow | null>(null);
 
   useEffect(() => {
     if (!loading && !firebaseUser) router.replace('/login');
@@ -106,16 +120,20 @@ export default function DashboardPage() {
       setFetching(true);
       try {
         const currentMonth = new Date().toISOString().slice(0, 7);
+        const todayIso = new Date().toISOString().slice(0, 10);
         const sem = profile.currentSemesterId;
 
-        const [dueRes, courseRes, matRes, attRes, routineRes, noticeRes] = await Promise.allSettled([
-          getDocs(query(collection(db, 'tour_dues'), where('userId', '==', firebaseUser.uid))),
-          getDocs(query(collection(db, 'courses'), where('semesterId', '==', sem))),
-          getDocs(query(collection(db, 'materials'), where('semesterId', '==', sem))),
-          getDocs(query(collection(db, 'attendance'), where('userId', '==', firebaseUser.uid))),
-          getDocs(query(collection(db, 'routines'), where('semesterId', '==', sem))),
-          getDocs(query(collection(db, 'notices'), where('semesterId', '==', sem))),
-        ]);
+        const [dueRes, courseRes, matRes, attRes, routineRes, noticeRes, noteRes, examRes] =
+          await Promise.allSettled([
+            getDocs(query(collection(db, 'tour_dues'), where('userId', '==', firebaseUser.uid))),
+            getDocs(query(collection(db, 'courses'), where('semesterId', '==', sem))),
+            getDocs(query(collection(db, 'materials'), where('semesterId', '==', sem))),
+            getDocs(query(collection(db, 'attendance'), where('userId', '==', firebaseUser.uid))),
+            getDocs(query(collection(db, 'routines'), where('semesterId', '==', sem))),
+            getDocs(query(collection(db, 'notices'), where('semesterId', '==', sem))),
+            getDocs(query(collection(db, 'personal_notes'), where('userId', '==', firebaseUser.uid))),
+            getDocs(query(collection(db, 'exams'), where('semesterId', '==', sem))),
+          ]);
 
         if (dueRes.status === 'fulfilled') {
           let paid = 0;
@@ -170,6 +188,23 @@ export default function DashboardPage() {
           slots.sort((a, b) => a.startTime.localeCompare(b.startTime));
           setAllRoutines(slots);
         }
+
+        if (noteRes.status === 'fulfilled') {
+          const list = noteRes.value.docs.map((d) => ({
+            id: d.id,
+            title: String(d.data().title ?? ''),
+            done: Boolean(d.data().done),
+          }));
+          setTasks(list.slice(0, 3));
+        }
+
+        if (examRes.status === 'fulfilled') {
+          const upcoming = examRes.value.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<ExamRow, 'id'>) }))
+            .filter((ex) => ex.date >= todayIso)
+            .sort((a, b) => a.date.localeCompare(b.date));
+          setNextExam(upcoming[0] ?? null);
+        }
       } finally {
         setFetching(false);
       }
@@ -179,14 +214,9 @@ export default function DashboardPage() {
   if (loading || !profile) {
     return (
       <div className="min-h-screen p-6 max-w-5xl mx-auto space-y-4">
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-32 w-full" />
-        <div className="grid grid-cols-4 gap-2.5">
-          <Skeleton className="h-20" />
-          <Skeleton className="h-20" />
-          <Skeleton className="h-20" />
-          <Skeleton className="h-20" />
-        </div>
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-28 w-full" />
       </div>
     );
   }
@@ -209,23 +239,7 @@ export default function DashboardPage() {
   }
 
   const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
-  const todayMonthShort = new Date().toLocaleDateString('en-US', { month: 'short' });
-  const todayDayNum = new Date().getDate();
-
   const todayClasses = allRoutines.filter((s) => s.day === todayName);
-  const upcomingList = (todayClasses.length > 0 ? todayClasses : allRoutines).filter((c) =>
-    !searchQuery.trim()
-      ? true
-      : c.courseName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        c.room.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  const filteredMaterials = recentMaterials.filter((m) =>
-    !searchQuery.trim()
-      ? true
-      : m.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        m.courseId.toLowerCase().includes(searchQuery.toLowerCase())
-  );
 
   const tourMonthPct =
     monthExpected > 0
@@ -235,6 +249,9 @@ export default function DashboardPage() {
       : 0;
 
   const headlinePct = hasAttendance ? attendancePct : tourMonthPct;
+  const ringR = 26;
+  const ringC = 2 * Math.PI * ringR;
+  const ringOffset = ringC - (headlinePct / 100) * ringC;
 
   const weeklyBars = WEEK_DAYS.map((d) => ({
     label: d.short,
@@ -242,285 +259,290 @@ export default function DashboardPage() {
     highlight: d.full === todayName,
   }));
 
-  const QUICK_ACTIONS = [
-    { href: '/courses', label: 'My Classes', icon: <BookOpen size={20} /> },
-    { href: '/materials', label: 'Materials', icon: <FileText size={20} /> },
-    { href: '/messages', label: 'Messages', icon: <MessageCircle size={20} /> },
-    { href: '/tour-fund', label: 'Tour Fund', icon: <Wallet size={20} /> },
+  const GRID_SHORTCUTS = [
+    {
+      href: '/materials',
+      title: 'Materials',
+      sub: 'Notes, PDFs & more',
+      icon: <FileText size={18} />,
+    },
+    {
+      href: '/routine',
+      title: 'Class Routine',
+      sub: `${todayClasses.length} classes today`,
+      icon: <Calendar size={18} />,
+    },
+    {
+      href: '/messages',
+      title: 'Messages',
+      sub: 'Group & voice chat',
+      icon: <MessageCircle size={18} />,
+    },
+    {
+      href: '/tour-fund',
+      title: 'Tour Fund',
+      sub: `Paid ৳${totalPaid.toLocaleString()}`,
+      icon: <Wallet size={18} />,
+    },
   ];
 
   const SECONDARY_TOOLS = [
-    { href: '/routine', label: 'Class Routine', desc: `${todayClasses.length} today`, icon: <Calendar size={16} /> },
+    { href: '/courses', label: 'Courses', desc: `${courseCount} active`, icon: <BookOpen size={16} /> },
     { href: '/notices', label: 'Notice Board', desc: `${noticeCount} updates`, icon: <Megaphone size={16} /> },
     { href: '/assignments', label: 'Assignments', desc: 'Tasks & submissions', icon: <ClipboardList size={16} /> },
     { href: '/exams', label: 'Examinations', desc: 'Schedule & seat plan', icon: <Award size={16} /> },
     { href: '/cgpa', label: 'CGPA Calculator', desc: '8-sem estimator', icon: <Calculator size={16} /> },
     { href: '/attendance', label: 'Attendance', desc: 'Class presence log', icon: <ClipboardCheck size={16} /> },
-    { href: '/workspace', label: 'Workspace', desc: 'Private study notes', icon: <NotebookPen size={16} /> },
+    { href: '/workspace', label: 'My Workspace', desc: 'Private study notes', icon: <NotebookPen size={16} /> },
     { href: '/help', label: 'Help Center', desc: 'FAQs & support', icon: <HelpCircle size={16} /> },
   ];
 
   return (
     <AppShell title="Home">
       <div className="space-y-5">
-        {/* 1. Greeting Block (Matches Reference Mockup Top) */}
+        {/* 1. Greeting Header (Matches Mockup Top) */}
         <section className="px-0.5 space-y-1 animate-fs-stagger-1">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <p className="text-xs sm:text-sm font-medium text-slate-500">
-              {getTimeGreeting()}
-            </p>
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
+              <span>
+                {getTimeGreeting()} {profile.fullName}
+              </span>
+              <span aria-hidden="true">👋</span>
+            </h2>
             <span className="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-600">
               {profile.departmentId} • {profile.studentId}
             </span>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
-            <span>{profile.fullName}</span>
-            <span aria-hidden="true">👋</span>
-          </h2>
           <p className="text-xs sm:text-sm text-slate-500">
-            Ready to learn, grow, and achieve more? • {getSemesterLabel(profile.currentSemesterId)}
+            Ready to make progress today? • {getSemesterLabel(profile.currentSemesterId)}
           </p>
         </section>
 
-        {/* 2. Search Bar */}
+        {/* 2. Featured Hero Banner -> FinSpace AI (Exact Hero Spot from Mockup) */}
         <section className="animate-fs-stagger-1">
-          <div className="relative">
-            <Search size={16} className="absolute left-3.5 top-3 text-slate-400" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search for classes, materials, or anything..."
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-200/90 rounded-2xl shadow-sm focus:outline-none focus:border-[#6D4AFF]"
-            />
+          <div className="bg-[#0A2259] text-white rounded-2xl p-5 sm:p-6 relative overflow-hidden shadow-md">
+            <div className="relative z-10 max-w-md space-y-3">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-white/80">
+                <Bot size={13} /> FINSPACE AI TUTOR
+              </span>
+
+              <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">
+                ELI10 • Visuals • Simulations
+              </h3>
+
+              <p className="text-xs sm:text-sm text-white/85 leading-relaxed">
+                Simple Bangla stories, exam-ready English scripts, math graphs &amp; interactive labs.
+              </p>
+
+              <div className="pt-1 flex flex-wrap items-center gap-2">
+                <Link
+                  href="/ai-assistant"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white text-slate-900 hover:bg-slate-100 text-xs sm:text-sm font-bold shadow-sm transition-all active:scale-95"
+                >
+                  <Sparkles size={14} className="text-[#6D4AFF]" />
+                  <span>Open FinSpace AI</span>
+                  <ArrowRight size={14} />
+                </Link>
+              </div>
+            </div>
+
+            {/* Subtle Decorative Stacked Books SVG on Right (Preserves Mockup Silhouette) */}
+            <div className="hidden xs:block sm:block absolute right-3 bottom-2 opacity-25 pointer-events-none">
+              <svg viewBox="0 0 120 96" className="w-28 h-24 sm:w-36 sm:h-28">
+                <circle cx="84" cy="48" r="40" fill="none" stroke="#FFFFFF" strokeWidth="1.5" opacity="0.4" />
+                <rect x="24" y="56" width="76" height="17" rx="4" fill="#FFFFFF" opacity="0.45" />
+                <rect x="24" y="56" width="14" height="17" rx="3" fill="#FFFFFF" />
+                <rect x="30" y="34" width="70" height="17" rx="4" fill="#FFFFFF" opacity="0.7" />
+                <rect x="30" y="34" width="14" height="17" rx="3" fill="#FFFFFF" />
+              </svg>
+            </div>
           </div>
         </section>
 
-        {/* 3. Featured Progress Card (Matches Mockup Card + Book Graphic) */}
-        <section className="animate-fs-stagger-2">
-          <Card className="p-4 sm:p-5 relative overflow-hidden">
-            <div className="flex items-center justify-between gap-3">
-              <div className="space-y-2.5 flex-1 min-w-0 z-10">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  {hasAttendance ? 'Attendance & Progress' : 'Monthly Tour Fund Progress'}
-                </p>
+        {/* 3. "Your Progress" Card (Matches Mockup Ring + Progress Bar) */}
+        <section className="space-y-2.5 animate-fs-stagger-2">
+          <div className="flex items-center justify-between px-0.5">
+            <h3 className="text-sm font-bold text-slate-900">Your Progress</h3>
+            <Link href="/tour-fund" className="text-xs font-semibold text-[#0B5ED7] hover:underline">
+              This Semester ▾
+            </Link>
+          </div>
 
-                <div className="flex items-baseline gap-2 flex-wrap">
-                  <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 tabular-nums">
-                    {headlinePct}%
-                  </span>
-                  <span className="text-xs sm:text-sm font-medium text-slate-500">
-                    of this semester
-                  </span>
-                </div>
-
-                <ProgressBar
-                  value={hasAttendance ? attendancePct : monthPaid}
-                  max={hasAttendance ? 100 : Math.max(1, monthExpected || totalPaid || 1)}
+          <Card className="p-4 flex items-center gap-4">
+            {/* Compact Circular Ring */}
+            <div className="relative h-16 w-16 shrink-0 flex items-center justify-center">
+              <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={ringR}
+                  fill="none"
+                  stroke="currentColor"
+                  className="text-slate-200 dark:text-white/10"
+                  strokeWidth="6"
                 />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={ringR}
+                  fill="none"
+                  stroke="#6D4AFF"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={ringC}
+                  strokeDashoffset={ringOffset}
+                  className="transition-all duration-700 ease-out"
+                />
+              </svg>
+              <span className="absolute text-xs font-extrabold text-slate-900 tabular-nums">
+                {headlinePct}%
+              </span>
+            </div>
 
-                <Link
-                  href="/tour-fund"
-                  className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 hover:text-[#0B5ED7] pt-0.5"
-                >
-                  <span className="p-1 rounded-md bg-slate-100 text-[#0B5ED7]">
-                    <BarChart3 size={13} />
-                  </span>
-                  <span className="truncate tabular-nums">
-                    {courseCount} courses • Paid ৳{totalPaid.toLocaleString()} • Due ৳{totalDue.toLocaleString()}
-                  </span>
-                  <ChevronRight size={14} className="shrink-0" />
-                </Link>
+            <div className="flex-1 min-w-0 space-y-2">
+              <div>
+                <p className="text-sm font-bold text-slate-900">Overall Progress</p>
+                <p className="text-xs text-slate-500 truncate tabular-nums">
+                  {courseCount} courses • Paid ৳{totalPaid.toLocaleString()} • Due ৳{totalDue.toLocaleString()}
+                </p>
               </div>
-
-              {/* Clean Subtle Stacked Books SVG Accent */}
-              <div className="hidden xs:flex sm:flex items-center justify-center shrink-0 pr-1 opacity-90">
-                <svg viewBox="0 0 110 90" className="w-24 h-20 sm:w-28 sm:h-24">
-                  <path
-                    d="M15 72 C35 66, 75 66, 98 72 L98 80 C75 84, 35 84, 15 80 Z"
-                    fill="currentColor"
-                    className="text-slate-200 dark:text-white/10"
-                  />
-                  <rect x="20" y="48" width="68" height="16" rx="4" fill="#6D4AFF" opacity="0.22" />
-                  <rect x="20" y="48" width="12" height="16" rx="3" fill="#6D4AFF" />
-                  <rect x="26" y="28" width="64" height="16" rx="4" fill="#6D4AFF" opacity="0.45" />
-                  <rect x="26" y="28" width="12" height="16" rx="3" fill="#6D4AFF" />
-                  <line x1="44" y1="36" x2="80" y2="36" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" opacity="0.65" />
-                  <line x1="38" y1="56" x2="78" y2="56" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
-                </svg>
-              </div>
+              <ProgressBar
+                value={hasAttendance ? attendancePct : monthPaid}
+                max={hasAttendance ? 100 : Math.max(1, monthExpected || totalPaid || 1)}
+              />
             </div>
           </Card>
         </section>
 
-        {/* 4. Quick Actions (4-Column Crisp Tiles like Mockup) */}
-        <section className="space-y-2.5 animate-fs-stagger-2">
-          <h3 className="text-sm font-bold text-slate-900 px-0.5">Quick Actions</h3>
-          <div className="grid grid-cols-4 gap-2 sm:gap-3">
-            {QUICK_ACTIONS.map((qa) => (
-              <Link key={qa.href} href={qa.href} className="group">
-                <Card
-                  hover
-                  className="py-3 px-1.5 sm:p-4 flex flex-col items-center justify-center text-center gap-2 h-full"
-                >
-                  <div className="text-slate-700 dark:text-slate-200 group-hover:text-[#0B5ED7] transition-colors">
-                    {qa.icon}
+        {/* 4. 2x2 Feature Grid (Matches Mockup 4 Wide Shortcut Cards) */}
+        <section className="grid grid-cols-2 gap-2.5 sm:gap-3 animate-fs-stagger-2">
+          {GRID_SHORTCUTS.map((item) => (
+            <Link key={item.href} href={item.href} className="group">
+              <Card hover className="p-3 sm:p-3.5 flex items-center justify-between gap-2 h-full">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="h-9 w-9 rounded-xl bg-slate-100 text-[#0B5ED7] flex items-center justify-center shrink-0">
+                    {item.icon}
                   </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-slate-700 truncate w-full">
-                    {qa.label}
-                  </span>
-                </Card>
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">{item.title}</p>
+                    <p className="text-[10px] sm:text-[11px] text-slate-500 truncate tabular-nums">{item.sub}</p>
+                  </div>
+                </div>
+                <ChevronRight size={15} className="text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              </Card>
+            </Link>
+          ))}
+        </section>
+
+        {/* 5. Side-by-Side Bottom Cards (Matches Mockup Recent Files | Today's Tasks & Reminder) */}
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-3.5 animate-fs-stagger-3">
+          {/* Left: Recent Files */}
+          <Card className="p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">Recent Files</h3>
+              <Link href="/materials" className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#0B5ED7] hover:underline">
+                View All <ArrowRight size={12} />
               </Link>
-            ))}
-          </div>
-        </section>
-
-        {/* 5. Upcoming Classes (Matches Mockup Date Box + Course + Time/Room + Chevron) */}
-        <section className="space-y-2.5 animate-fs-stagger-3">
-          <div className="flex items-center justify-between px-0.5">
-            <h3 className="text-sm font-bold text-slate-900">Upcoming Classes</h3>
-            <Link
-              href="/routine"
-              className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#0B5ED7] hover:underline"
-            >
-              View All <ChevronRight size={14} />
-            </Link>
-          </div>
-
-          {fetching ? (
-            <div className="space-y-2.5"><Skeleton className="h-16" /><Skeleton className="h-16" /></div>
-          ) : upcomingList.length === 0 ? (
-            <Card>
-              <EmptyState
-                icon={<Calendar size={18} />}
-                title="No classes scheduled"
-                description="Class schedules added for your Year & Semester will appear here."
-              />
-            </Card>
-          ) : (
-            <div className="space-y-2.5">
-              {upcomingList.slice(0, 3).map((cls) => (
-                <Link key={cls.id} href="/routine" className="block group">
-                  <Card hover className="p-3 sm:p-3.5 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-12 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-center shrink-0">
-                        <span className="block text-[10px] font-semibold uppercase text-slate-500">
-                          {cls.day === todayName ? todayMonthShort : cls.day.slice(0, 3)}
-                        </span>
-                        <span className="block text-sm font-extrabold text-slate-900 leading-tight tabular-nums">
-                          {cls.day === todayName ? todayDayNum : cls.day.slice(0, 2).toUpperCase()}
-                        </span>
-                      </div>
-
-                      <div className="min-w-0 space-y-0.5 border-l border-slate-200/80 pl-3">
-                        <p className="text-sm font-bold text-slate-900 group-hover:text-[#0B5ED7] truncate">
-                          {cls.courseName}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500 tabular-nums">
-                          <span className="inline-flex items-center gap-1">
-                            <Clock size={11} /> {cls.startTime} – {cls.endTime}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin size={11} /> Room {cls.room}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <ChevronRight size={16} className="text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
-                  </Card>
-                </Link>
-              ))}
             </div>
-          )}
-        </section>
 
-        {/* 6. Recent Materials (Matches Mockup File List + Action Icon) */}
-        <section className="space-y-2.5 animate-fs-stagger-3">
-          <div className="flex items-center justify-between px-0.5">
-            <h3 className="text-sm font-bold text-slate-900">Recent Materials</h3>
-            <Link
-              href="/materials"
-              className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#0B5ED7] hover:underline"
-            >
-              View All <ChevronRight size={14} />
-            </Link>
-          </div>
-
-          <Card className="divide-y divide-slate-100 overflow-hidden">
             {fetching ? (
-              <div className="p-3 space-y-2"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
-            ) : filteredMaterials.length === 0 ? (
+              <div className="space-y-2"><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
+            ) : recentMaterials.length === 0 ? (
               <EmptyState
-                icon={<FileText size={18} />}
-                title="No study materials yet"
-                description="Uploaded lecture slides, notes, and PDFs will appear here."
+                icon={<FileText size={16} />}
+                title="No files yet"
+                description="Materials uploaded for your semester appear here."
               />
             ) : (
-              filteredMaterials.slice(0, 3).map((mat) => (
-                <div
-                  key={mat.id}
-                  className="p-3 sm:p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="h-10 w-10 rounded-xl bg-slate-100 text-[#0B5ED7] flex items-center justify-center shrink-0">
-                      <FileText size={18} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                        {mat.title}
-                      </p>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        {mat.courseId} • {(mat.category || 'material').replace('_', ' ')}
-                      </p>
-                    </div>
-                  </div>
+              <div className="space-y-2.5">
+                {recentMaterials.slice(0, 3).map((m) => (
                   <a
-                    href={mat.externalUrl}
+                    key={m.id}
+                    href={m.externalUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="h-9 w-9 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center text-slate-600 hover:text-[#0B5ED7] shrink-0"
-                    aria-label={`Open ${mat.title}`}
+                    className="flex items-center justify-between gap-2.5 p-2 rounded-xl hover:bg-slate-50 transition-colors"
                   >
-                    <ExternalLink size={15} />
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="h-8 w-8 rounded-lg bg-slate-100 text-[#0B5ED7] flex items-center justify-center shrink-0">
+                        <FileText size={15} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">{m.title}</p>
+                        <p className="text-[10px] text-slate-500 truncate">{m.courseId}</p>
+                      </div>
+                    </div>
+                    <ExternalLink size={13} className="text-slate-400 shrink-0" />
                   </a>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </Card>
-        </section>
 
-        {/* 7. FinSpace AI Featured Card (Matches Mockup Bottom AI Banner) */}
-        <section className="animate-fs-stagger-4">
-          <Card className="p-4 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="h-12 w-12 rounded-2xl bg-[#0A2259] text-white flex items-center justify-center shrink-0 shadow-sm">
-                <Sparkles size={20} />
+          {/* Right: Today's Tasks & Upcoming Exam Reminder */}
+          <Card className="p-4 flex flex-col justify-between space-y-3">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900 inline-flex items-center gap-1.5">
+                  <Calendar size={15} className="text-[#0B5ED7]" /> Today&apos;s Tasks
+                </h3>
+                <Link href="/workspace" className="text-[11px] font-semibold text-[#0B5ED7] hover:underline">
+                  Workspace →
+                </Link>
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-sm font-bold text-slate-900">FinSpace AI</h3>
-                  <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-600">
-                    AI Assistant
-                  </span>
+
+              {tasks.length > 0 ? (
+                <div className="space-y-2">
+                  {tasks.map((t) => (
+                    <Link key={t.id} href="/workspace" className="flex items-center gap-2 text-xs text-slate-700 hover:text-slate-900">
+                      {t.done ? (
+                        <CheckSquare size={14} className="text-[#6D4AFF] shrink-0" />
+                      ) : (
+                        <Square size={14} className="text-slate-400 shrink-0" />
+                      )}
+                      <span className={`truncate ${t.done ? 'line-through text-slate-400' : ''}`}>
+                        {t.title}
+                      </span>
+                    </Link>
+                  ))}
                 </div>
-                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 line-clamp-2">
-                  Ask questions, summarize materials, or get study help anytime.
+              ) : todayClasses.length > 0 ? (
+                <div className="space-y-1.5">
+                  {todayClasses.slice(0, 3).map((c) => (
+                    <div key={c.id} className="flex items-center justify-between text-xs p-2 rounded-lg bg-slate-50">
+                      <span className="font-semibold text-slate-800 truncate">{c.courseName}</span>
+                      <span className="text-[11px] text-[#0B5ED7] tabular-nums shrink-0">{c.startTime}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  Add study goals in Workspace or check your Class Routine.
                 </p>
-              </div>
+              )}
             </div>
 
             <Link
-              href="/ai-assistant"
-              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold shrink-0 transition-all active:scale-95"
+              href="/exams"
+              className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 hover:border-[#6D4AFF]/40 transition-colors"
             >
-              <span>Ask Now</span>
-              <ChevronRight size={14} />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-8 w-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-[#0B5ED7] shrink-0">
+                  <Bell size={14} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900">Exam Reminder</p>
+                  <p className="text-[10px] text-slate-500 truncate">
+                    {nextExam ? `${nextExam.courseCode} (${nextExam.examType}) — ${nextExam.date}` : 'View examination schedule'}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight size={14} className="text-slate-400 shrink-0" />
             </Link>
           </Card>
         </section>
 
-        {/* 8. Existing Animated Analytics & Secondary Tools (Preserved Intact) */}
+        {/* 6. Existing Weekly Class Chart & Tour Fund Trend (Preserved Intact) */}
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fs-stagger-4">
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
@@ -535,35 +557,22 @@ export default function DashboardPage() {
             <BarMiniChart bars={weeklyBars} />
           </Card>
 
-          <Card className="p-4 space-y-3.5">
+          <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#0A2259]">Progress &amp; Tour Fund Trend</h3>
+              <h3 className="text-sm font-bold text-[#0A2259]">Tour Contribution Trend</h3>
               <Link href="/tour-fund" className="text-xs font-semibold text-[#0B5ED7] hover:underline">
                 Tour Ledger →
               </Link>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <RingGauge
-                percent={tourMonthPct}
-                label="Monthly Tour Fund"
-                sublabel={`৳${monthPaid.toLocaleString()} / ৳${monthExpected.toLocaleString()}`}
-                color="#6D4AFF"
-              />
-              <RingGauge
-                percent={hasAttendance ? attendancePct : 0}
-                label="Attendance"
-                sublabel={hasAttendance ? 'Verified rate' : 'No logs yet'}
-                color="#10B981"
-              />
             </div>
             <TrendAreaChart points={trendPoints} />
           </Card>
         </section>
 
+        {/* 7. More Academic & Personal Tools (Preserved Intact) */}
         <section className="animate-fs-stagger-4">
           <CollapsibleSection
             title="More Academic & Personal Tools"
-            subtitle="Routine, Notices, Assignments, Exams, CGPA Calculator, Attendance, Workspace & Help"
+            subtitle="Courses, Notices, Assignments, Exams, CGPA Calculator, Attendance, Workspace & Help"
           >
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
               {SECONDARY_TOOLS.map((item) => (
