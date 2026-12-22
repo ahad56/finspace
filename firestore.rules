@@ -32,7 +32,9 @@ service cloud.firestore {
     function validChatPayload() {
       return (
         (request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000) ||
-        (request.resource.data.audioData is string && request.resource.data.audioData.size() > 0 && request.resource.data.audioData.size() <= 350000)
+        (request.resource.data.audioData is string && request.resource.data.audioData.size() > 0 && request.resource.data.audioData.size() <= 350000) ||
+        (request.resource.data.imageData is string && request.resource.data.imageData.size() > 0 && request.resource.data.imageData.size() <= 350000) ||
+        (request.resource.data.materialRef is map)
       );
     }
 
@@ -65,6 +67,11 @@ service cloud.firestore {
       allow read: if sameSemester(resource.data.semesterId);
       allow create: if hasPerm('materials.upload') && sameSemester(request.resource.data.semesterId) && request.resource.data.uploadedByUid == request.auth.uid;
       allow update, delete: if isAdmin() || (hasPerm('materials.edit_all') && sameSemester(resource.data.semesterId)) || (hasPerm('materials.edit_own') && resource.data.uploadedByUid == request.auth.uid);
+    }
+
+    match /materials_text/{id} {
+      allow read: if isActive();
+      allow write: if false;
     }
 
     match /assignments/{id} {
@@ -121,6 +128,17 @@ service cloud.firestore {
         && request.auth.uid in resource.data.participants
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']);
       allow delete: if isAdmin() || resource.data.senderUid == request.auth.uid;
+    }
+
+    match /hand_raises/{id} {
+      allow read: if isActive() && (resource.data.questionSenderUid == request.auth.uid || resource.data.helperUid == request.auth.uid);
+      allow create: if isActive() && request.resource.data.helperUid == request.auth.uid;
+      allow update: if isActive() && resource.data.questionSenderUid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'threadId']);
+    }
+
+    match /question_analyses/{id} {
+      allow read: if isOwner(resource.data.userId);
+      allow write: if false;
     }
 
     match /ai_history/{id} {
