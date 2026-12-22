@@ -45,10 +45,21 @@ function selectRelevantPages(
 }
 
 function toDirectDriveUrl(rawUrl: string): string {
-  const m =
-    rawUrl.match(/drive\.google\.com\/file\/d\/([^/]+)/i) ||
-    rawUrl.match(/drive\.google\.com\/open\?id=([^&]+)/i);
-  return m?.[1] ? `https://drive.google.com/uc?export=download&id=${m[1]}` : rawUrl;
+  try {
+    const u = new URL(rawUrl);
+    if (u.hostname.includes('drive.google.com')) {
+      const idParam = u.searchParams.get('id');
+      if (idParam) return 'https://drive.google.com/uc?export=download&id=' + idParam;
+      const parts = u.pathname.split('/');
+      const dIndex = parts.indexOf('d');
+      if (dIndex !== -1 && parts[dIndex + 1]) {
+        return 'https://drive.google.com/uc?export=download&id=' + parts[dIndex + 1];
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return rawUrl;
 }
 
 const CORE_ACADEMIC_RULES = `
@@ -146,7 +157,7 @@ export async function POST(req: NextRequest) {
               }
             }
           } catch {
-            // Live fetch failed -> handled below
+            // handled below
           }
         }
 
@@ -160,7 +171,7 @@ export async function POST(req: NextRequest) {
         } else if (mode === 'materials_based' && !pastedMaterialText?.trim()) {
           return NextResponse.json(
             {
-              error: `Could not read "${title}". Google Drive links must be set to "Anyone with the link", OR Admin can click "Index for AI" on the Materials page, OR paste the text excerpt below.`,
+              error: `Could not read "${title}". Google Drive links must be "Anyone with the link", OR click "Index for AI" on Materials, OR paste text below.`,
             },
             { status: 422 }
           );
@@ -213,7 +224,7 @@ Return ONLY valid JSON:
         systemInstruction = `
 ${CORE_ACADEMIC_RULES}
 MODE: ELI10 EXPLANATION | Course: ${courseTitle}
-Explain as if teaching a 10-year-old / Class 2-3 student in simple conversational Bangla (বাংলা) with everyday Bangladeshi Taka examples (৳1,000, ৳100, ৳500) before introducing academic terminology gradually.
+Explain like teaching a Class 2-3 child in simple conversational Bangla (বাংলা) with everyday Bangladeshi Taka examples (৳1,000, ৳100, ৳500).
 Keep the English exam-ready answer separate at the end.
 Return ONLY valid JSON:
 {
@@ -235,10 +246,10 @@ ${CORE_ACADEMIC_RULES}
 MODE: EXAM READY ANSWER FOR ${marks} MARKS | Course: ${courseTitle}
 MARKS PROPORTIONALITY RULE (STRICT):
 - 2 Marks: Short, direct definition or answer (2-4 sentences). Set conclusion to null.
-- 3 Marks: Definition with a brief focused explanation (1 short paragraph + 2 points). Set conclusion to null.
+- 3 Marks: Definition with a brief focused explanation. Set conclusion to null.
 - 5 Marks: Definition, explanation, and 3-4 essential points.
-- 7 Marks: Detailed explanation with organized numbered headings, points, and a relevant example.
-- 10 Marks: Comprehensive university-level answer with formal Definition/Introduction, detailed discussion headings, example/formula, and Conclusion.
+- 7 Marks: Detailed explanation with numbered headings, points, and a relevant example.
+- 10 Marks: Comprehensive university answer with formal Introduction, detailed headings, example/formula, and Conclusion.
 ${outputLanguage === 'bn' ? 'Write in formal academic Bangla.' : 'Write strictly in formal academic English ready for an examination script.'}
 Return ONLY valid JSON:
 {
@@ -246,7 +257,7 @@ Return ONLY valid JSON:
   "title": "Question Heading",
   "marks": ${Number(marks) || 10},
   "introduction": "Definition / Introduction",
-  "sections": [{ "heading": "1. Point Heading", "points": ["Focused academic paragraph or explanation"] }],
+  "sections": [{ "heading": "1. Point Heading", "points": ["Focused academic paragraph"] }],
   "formula": "Optional relevant formula or null",
   "example": "Relevant example only when it improves understanding, else null",
   "conclusion": "Concise formal conclusion (null for 2 or 3 marks)"
@@ -258,9 +269,6 @@ Return ONLY valid JSON:
 ${CORE_ACADEMIC_RULES}
 MODE: SLIDE & MATERIALS-BASED ANSWERING | Course: ${courseTitle}
 ${langInstruction}
-1. Prioritize the teacher's exact uploaded/pasted material. Preserve definitions, classifications, and terminology.
-2. Do NOT add outside theories as if they were in the teacher's notes. Put any helpful outside clarification ONLY in "supplementaryNote" clearly labeled.
-3. If information is missing from available materials, set "foundInSource": false and state clearly what is missing.
 Return ONLY valid JSON:
 {
   "modeType": "materials_based",
@@ -280,15 +288,14 @@ Return ONLY valid JSON:
 ${CORE_ACADEMIC_RULES}
 MODE: QUESTION BANK & PAST EXAM SOLVER | Course: ${courseTitle}
 Marks hint: ${marks} Marks
-${outputLanguage === 'bn' ? 'Write in formal academic Bangla.' : 'Write exam answer in formal academic English (with short Bangla hint only if outputLanguage is mix).'}
-Identify the question, marks, chapter, and exam year if present in the input/materials (never invent missing metadata). Answer strictly per the question's marks without combining unrelated questions.
+${outputLanguage === 'bn' ? 'Write in formal academic Bangla.' : 'Write exam answer in formal academic English.'}
 Return ONLY valid JSON:
 {
   "modeType": "question_bank",
   "title": "Identified Question",
   "marks": ${Number(marks) || 10},
   "chapter": "Chapter name if known, else 'Relevant Course Chapter'",
-  "examYear": "Exam year if given in question/material, else null",
+  "examYear": "Exam year if given, else null",
   "sourceUsed": "Teacher material name or 'Standard Syllabus'",
   "introduction": "Direct definition / opening",
   "sections": [{ "heading": "1. Heading", "points": ["Concise exam-ready explanation"] }],
@@ -320,11 +327,8 @@ Return ONLY valid JSON:
 ${CORE_ACADEMIC_RULES}
 MODE: MATHEMATICAL / NUMERICAL PROBLEM SOLVER | Course: ${courseTitle}
 ${langInstruction}
-Follow the exact 5-step exam structure: Given Information -> Required -> Formula -> Step-by-Step Solution (with beginner ELI10 clarity on tricky steps, calculus rules if differentiation/integration, simplest manual exam method) -> Final Answer.
-IF the problem is ambiguous or missing required numerical values, explain clearly in "missingInfoNotice" and do NOT invent missing numbers!
-IF it is a Statistics problem requiring a table (mean, SD, regression, frequency) OR Finance cashflow/amortization schedule, populate "table".
-IF it is a Graphical problem (Break-Even, Demand/Supply Equilibrium, Cost/Revenue, Linear Function), populate "graph" accurately so plotted lines and intersection coordinates match your algebraic solution!
-${studentAttempt ? `The student also attempted: "${studentAttempt}". Identify exact mistakes in "mistakeAnalysis".` : ''}
+Follow the 5-step exam structure: Given -> Required -> Formula -> Step-by-Step Solution -> Final Answer.
+${studentAttempt ? `The student attempted: "${studentAttempt}". Identify mistakes in "mistakeAnalysis".` : ''}
 Return ONLY valid JSON:
 {
   "modeType": "math_solver",
@@ -337,17 +341,14 @@ Return ONLY valid JSON:
   "table": null,
   "graph": null,
   "calculations": [
-    { "step": "1", "expression": "FV = 10,000 × (1 + 0.10)^3", "note": "Substitute given values into the formula" },
-    { "step": "2", "expression": "= 10,000 × (1.10)^3", "note": null },
-    { "step": "3", "expression": "= 10,000 × 1.331", "note": null },
-    { "step": "4", "expression": "= ৳13,310", "note": null }
+    { "step": "1", "expression": "FV = 10,000 × (1 + 0.10)^3", "note": "Substitute given values" },
+    { "step": "2", "expression": "= 10,000 × 1.331", "note": null },
+    { "step": "3", "expression": "= ৳13,310", "note": null }
   ],
   "finalAnswer": "FV = ৳13,310",
-  "verification": "Quick accuracy verification",
-  "mistakeAnalysis": ${studentAttempt ? '"Exact feedback on student attempt"' : 'null'}
-}
-Schema when "table" is needed: {"title":"Calculation Table","headers":["Col1","Col2"],"rows":[["val1","val2"]]}.
-Schema when "graph" is needed: {"title":"Graph Title","xLabel":"Quantity (Q)","yLabel":"Amount (৳)","xMin":0,"xMax":100,"yMin":0,"yMax":1000,"curves":[{"label":"Total Revenue","points":[{"x":0,"y":0},{"x":100,"y":1000}]}],"highlights":[{"x":50,"y":500,"label":"Break-Even (50, 500)"}]}.`.trim();
+  "verification": "Quick verification",
+  "mistakeAnalysis": ${studentAttempt ? '"Exact feedback on attempt"' : 'null'}
+}`.trim();
         break;
 
       case 'interactive_sim':
@@ -360,9 +361,9 @@ Return ONLY valid JSON:
   "modeType": "interactive_sim",
   "conceptTitle": "Simulation Title",
   "simType": "Real-Life Decision & Quantitative Model",
-  "role": "Your Role (e.g. Financial Manager / Bank Credit Officer)",
+  "role": "Your Role (e.g. Financial Manager)",
   "objective": "Clear mission objective",
-  "scenarioSetup": "Realistic university/business scenario",
+  "scenarioSetup": "Realistic scenario",
   "decisions": [
     {
       "id": "d1",
@@ -388,13 +389,12 @@ Return ONLY valid JSON:
     ]
   },
   "completionReport": {
-    "theoryExplanation": "Synthesis of the academic theory experienced",
+    "theoryExplanation": "Synthesis of the theory experienced",
     "decisionPrinciples": ["Principle 1", "Principle 2"],
     "keyFormulas": ["Key formula used"],
-    "learningRecap": "Concise learning recap"
+    "learningRecap": "Concise recap"
   }
-}
-CRITICAL for simulator.formula: Use ONLY keys in variables[], numbers, and + - * / ^ ().`.trim();
+}`.trim();
         break;
 
       default:
@@ -437,7 +437,7 @@ CRITICAL for simulator.formula: Use ONLY keys in variables[], numbers, and + - *
       parsed = { modeType: 'fallback', title: prompt.trim(), rawText };
     }
 
-    await adminDb.collection('ai_history').add({
+    const savedRef = await adminDb.collection('ai_history').add({
       userId: actor.uid,
       courseId: courseId ?? null,
       materialId: materialId ?? null,
@@ -449,6 +449,7 @@ CRITICAL for simulator.formula: Use ONLY keys in variables[], numbers, and + - *
     });
 
     return NextResponse.json({
+      id: savedRef.id,
       result: parsed,
       sourcesUsed: availableSources,
     });
