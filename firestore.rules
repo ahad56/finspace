@@ -137,13 +137,13 @@ service cloud.firestore {
     }
 
     match /question_analyses/{id} {
-      allow read: if isOwner(resource.data.userId);
-      allow write: if false;
+      allow read, delete: if isOwner(resource.data.userId);
+      allow create, update: if false;
     }
 
     match /ai_history/{id} {
-      allow read: if isOwner(resource.data.userId);
-      allow write: if false;
+      allow read, delete: if isOwner(resource.data.userId);
+      allow create, update: if false;
     }
 
     match /notifications/{id} {
