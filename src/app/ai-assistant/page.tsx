@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, query, where } from 'firebase/firestore';
 import {
   ArrowLeft,
   Bot,
@@ -17,6 +17,7 @@ import {
   MessageSquarePlus,
   Send,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
@@ -125,6 +126,24 @@ export default function AiAssistantPage() {
     setSessionTurns([]);
   };
 
+  const deleteHistoryItem = async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    try {
+      await deleteDoc(doc(db, 'ai_history', id));
+    } catch {
+      // ignore if local-only fallback ID
+    }
+    setHistory((prev) => prev.filter((h) => h.id !== id));
+    if (selectedHistoryItem?.id === id) setSelectedHistoryItem(null);
+  };
+
+  const clearAllHistory = async () => {
+    if (history.length === 0) return;
+    await Promise.allSettled(history.map((h) => deleteDoc(doc(db, 'ai_history', h.id))));
+    setHistory([]);
+    setSelectedHistoryItem(null);
+  };
+
   const askAi = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser || !prompt.trim()) return;
@@ -168,7 +187,7 @@ export default function AiAssistantPage() {
       }
 
       const newHistoryEntry: AiHistoryItem = {
-        id: Date.now().toString(),
+        id: data.id || Date.now().toString(),
         prompt: currentQuestion,
         answer: JSON.stringify(data.result),
         mode,
@@ -230,7 +249,7 @@ export default function AiAssistantPage() {
           <button
             type="button"
             onClick={startNewChat}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#6D4AFF] hover:bg-[#5B38F2] text-white text-xs font-bold shadow-sm active:scale-95 transition-all"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0D7366] text-white text-xs font-bold shadow-sm active:scale-95 transition-all"
           >
             <MessageSquarePlus size={15} /> New Chat
           </button>
@@ -263,8 +282,8 @@ export default function AiAssistantPage() {
                         onClick={() => setMode(m.id)}
                         className={`p-2.5 rounded-xl border text-left transition-all active:scale-95 ${
                           active
-                            ? 'bg-[#6D4AFF] text-white border-[#6D4AFF] shadow-sm'
-                            : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-[#6D4AFF]/50'
+                            ? 'bg-[#0D7366] text-white border-[#0D7366] shadow-sm'
+                            : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-[#0D7366]/50'
                         }`}
                       >
                         <div className="flex items-center gap-1.5 text-xs font-bold truncate">
@@ -306,7 +325,7 @@ export default function AiAssistantPage() {
                         type="button"
                         onClick={() => setMarks(mk)}
                         className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
-                          marks === mk ? 'bg-[#6D4AFF] text-white border-[#6D4AFF]' : 'bg-white text-slate-700 border-slate-200'
+                          marks === mk ? 'bg-[#0D7366] text-white border-[#0D7366]' : 'bg-white text-slate-700 border-slate-200'
                         }`}
                       >
                         {mk}M
@@ -378,7 +397,7 @@ export default function AiAssistantPage() {
 
             {busy && (
               <Card className="p-4 space-y-3">
-                <p className="text-xs font-bold text-[#6D4AFF]">Q: {activePrompt}</p>
+                <p className="text-xs font-bold text-[#0D7366]">Q: {activePrompt}</p>
                 <Skeleton className="h-6 w-52" />
                 <Skeleton className="h-24 w-full" />
               </Card>
@@ -420,19 +439,36 @@ export default function AiAssistantPage() {
                   >
                     <ArrowLeft size={14} /> Back to History
                   </button>
-                  <Badge variant="inactive">{selectedHistoryItem.mode.toUpperCase()}</Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="inactive">{selectedHistoryItem.mode.toUpperCase()}</Badge>
+                    <button
+                      type="button"
+                      onClick={(e) => deleteHistoryItem(e, selectedHistoryItem.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 text-xs font-semibold text-red-600 hover:bg-red-50"
+                    >
+                      <Trash2 size={13} /> Delete
+                    </button>
+                  </div>
                 </div>
                 <p className="text-sm font-bold text-[#0A2259]">Q: {selectedHistoryItem.prompt}</p>
                 {renderParsedHistory(selectedHistoryItem)}
               </Card>
             ) : (
               <Card className="overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <History size={16} className="text-[#6D4AFF]" />
+                    <History size={16} className="text-[#0D7366]" />
                     <h3 className="text-sm font-bold text-[#0A2259]">Saved Learning History ({history.length})</h3>
                   </div>
-                  <span className="text-[11px] text-slate-500">Tap any question</span>
+                  {history.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearAllHistory}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 text-[11px] font-semibold text-red-600 hover:bg-red-50"
+                    >
+                      <Trash2 size={12} /> Clear All
+                    </button>
+                  )}
                 </div>
                 {fetching ? (
                   <div className="p-4 space-y-2"><Skeleton className="h-14" /></div>
@@ -450,18 +486,27 @@ export default function AiAssistantPage() {
                           })
                         : 'Recent';
                       return (
-                        <button
+                        <div
                           key={h.id}
-                          type="button"
                           onClick={() => setSelectedHistoryItem(h)}
-                          className="w-full text-left p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors"
+                          className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer"
                         >
-                          <div className="min-w-0 space-y-0.5">
+                          <div className="min-w-0 space-y-0.5 flex-1">
                             <p className="text-sm font-bold text-slate-900 truncate">{h.prompt}</p>
                             <p className="text-[11px] text-slate-500">{dateText}</p>
                           </div>
-                          <Badge variant="waived">{h.mode.replace('_', ' ').toUpperCase()}</Badge>
-                        </button>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Badge variant="waived">{h.mode.replace('_', ' ').toUpperCase()}</Badge>
+                            <button
+                              type="button"
+                              onClick={(e) => deleteHistoryItem(e, h.id)}
+                              className="p-1.5 rounded-lg border border-slate-200 text-red-500 hover:bg-red-50"
+                              aria-label="Delete history item"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
                       );
                     })}
                   </div>
