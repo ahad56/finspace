@@ -39,6 +39,11 @@ interface AcademicRow {
   departmentId?: string;
   semesterId?: string;
   teacherName?: string;
+  teacherDesignation?: string;
+  teacherEmail?: string;
+  teacherPhone?: string;
+  teacherRoom?: string;
+  syllabusSummary?: string;
   creditHours?: number;
 }
 
@@ -84,6 +89,11 @@ export default function AdminPage() {
   const [acDept, setAcDept] = useState(DEPARTMENT_OPTIONS[0].id);
   const [acSem, setAcSem] = useState(YEAR_SEMESTER_OPTIONS[0].id);
   const [acTeacher, setAcTeacher] = useState('');
+  const [acDesignation, setAcDesignation] = useState('');
+  const [acTeacherEmail, setAcTeacherEmail] = useState('');
+  const [acTeacherPhone, setAcTeacherPhone] = useState('');
+  const [acTeacherRoom, setAcTeacherRoom] = useState('');
+  const [acSyllabus, setAcSyllabus] = useState('');
   const [acCredits, setAcCredits] = useState('3');
 
   const loadData = useCallback(async () => {
@@ -162,6 +172,11 @@ export default function AdminPage() {
     setAcId('');
     setAcTitle('');
     setAcTeacher('');
+    setAcDesignation('');
+    setAcTeacherEmail('');
+    setAcTeacherPhone('');
+    setAcTeacherRoom('');
+    setAcSyllabus('');
     setAcCredits('3');
   };
 
@@ -172,6 +187,11 @@ export default function AdminPage() {
     setAcDept(row.departmentId ?? DEPARTMENT_OPTIONS[0].id);
     setAcSem(row.semesterId ?? YEAR_SEMESTER_OPTIONS[0].id);
     setAcTeacher(row.teacherName ?? '');
+    setAcDesignation(row.teacherDesignation ?? '');
+    setAcTeacherEmail(row.teacherEmail ?? '');
+    setAcTeacherPhone(row.teacherPhone ?? '');
+    setAcTeacherRoom(row.teacherRoom ?? '');
+    setAcSyllabus(row.syllabusSummary ?? '');
     setAcCredits(String(row.creditHours ?? 3));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -191,6 +211,11 @@ export default function AdminPage() {
           departmentId: acDept,
           semesterId: acSem,
           teacherName: acTeacher.trim(),
+          teacherDesignation: acDesignation.trim(),
+          teacherEmail: acTeacherEmail.trim(),
+          teacherPhone: acTeacherPhone.trim(),
+          teacherRoom: acTeacherRoom.trim(),
+          syllabusSummary: acSyllabus.trim(),
           creditHours: Number(acCredits || 3),
         },
       },
@@ -311,7 +336,7 @@ export default function AdminPage() {
                             setEditDept(u.departmentId || DEPARTMENT_OPTIONS[0].id);
                             setEditSem(u.currentSemesterId || YEAR_SEMESTER_OPTIONS[0].id);
                           }}
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-[#0B5ED7]"
+                          className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-[#0D7366]"
                         >
                           Change Year/Semester
                         </button>
@@ -397,13 +422,14 @@ export default function AdminPage() {
                     type="button"
                     onClick={() => { setAcType(type); resetAcademicForm(); }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize border ${
-                      acType === type ? 'bg-[#0B5ED7] text-white border-[#0B5ED7]' : 'bg-slate-50 text-slate-600 border-slate-200'
+                      acType === type ? 'bg-[#0D7366] text-white border-[#0D7366]' : 'bg-slate-50 text-slate-600 border-slate-200'
                     }`}
                   >
                     {type} ({academics[type]?.length ?? 0})
                   </button>
                 ))}
               </div>
+
               <form onSubmit={handleSaveAcademic} className="space-y-2.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <input required disabled={Boolean(editingAcId)} placeholder="Course Code / ID (e.g. FIN-101)" value={acId} onChange={(e) => setAcId(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl disabled:opacity-60" />
@@ -418,9 +444,23 @@ export default function AdminPage() {
                   </select>
                   <input type="number" step="0.5" placeholder="Credits" value={acCredits} onChange={(e) => setAcCredits(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
                 </div>
+
                 {acType === 'courses' && (
-                  <input placeholder="Course Teacher Name" value={acTeacher} onChange={(e) => setAcTeacher(e.target.value)} className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                    <p className="text-[11px] font-bold uppercase text-[#0D7366]">
+                      Instructor Details &amp; Syllabus (Shown in Course Details)
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input placeholder="Teacher Name" value={acTeacher} onChange={(e) => setAcTeacher(e.target.value)} className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
+                      <input placeholder="Designation (e.g. Assistant Professor)" value={acDesignation} onChange={(e) => setAcDesignation(e.target.value)} className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
+                      <input type="email" placeholder="Teacher Email (optional)" value={acTeacherEmail} onChange={(e) => setAcTeacherEmail(e.target.value)} className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
+                      <input placeholder="Teacher Phone / Contact (optional)" value={acTeacherPhone} onChange={(e) => setAcTeacherPhone(e.target.value)} className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
+                    </div>
+                    <input placeholder="Office Room / Counseling Hours (e.g. Room 402 • Sun/Tue 12–2 PM)" value={acTeacherRoom} onChange={(e) => setAcTeacherRoom(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
+                    <textarea rows={2} placeholder="Syllabus Summary / Chapters (optional)" value={acSyllabus} onChange={(e) => setAcSyllabus(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
+                  </div>
                 )}
+
                 <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-[#0A2259] text-white text-xs font-semibold disabled:opacity-60">
                   {busy ? 'Saving...' : editingAcId ? 'Update Item' : `Save ${acType.slice(0, -1)}`}
                 </button>
@@ -444,7 +484,7 @@ export default function AdminPage() {
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <button onClick={() => startEditAcademic(item)} className="p-2 rounded-lg border border-slate-200 text-[#0B5ED7] hover:bg-blue-50"><Pencil size={14} /></button>
+                        <button onClick={() => startEditAcademic(item)} className="p-2 rounded-lg border border-slate-200 text-[#0D7366] hover:bg-slate-50"><Pencil size={14} /></button>
                         <button disabled={busy} onClick={() => callApi('/api/admin/academics', 'DELETE', { type: acType, id: item.id })} className="p-2 rounded-lg border border-slate-200 text-red-600 hover:bg-red-50"><Trash2 size={14} /></button>
                       </div>
                     </div>
@@ -499,7 +539,7 @@ export default function AdminPage() {
                     <input type="number" placeholder="Expected ৳" value={dueExpected} onChange={(e) => setDueExpected(e.target.value)} className="px-2 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
                     <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="px-2 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
                   </div>
-                  <button disabled={busy} onClick={() => callApi('/api/tour-fund/dues', 'POST', { targetUid: selectedUid, month, expectedAmount: dueExpected, dueDate })} className="w-full py-2.5 rounded-xl bg-[#0B5ED7] text-white text-xs font-semibold">
+                  <button disabled={busy} onClick={() => callApi('/api/tour-fund/dues', 'POST', { targetUid: selectedUid, month, expectedAmount: dueExpected, dueDate })} className="w-full py-2.5 rounded-xl bg-[#0D7366] text-white text-xs font-semibold">
                     Save Monthly Due
                   </button>
                 </Card>
