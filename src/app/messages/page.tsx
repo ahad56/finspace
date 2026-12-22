@@ -7,6 +7,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
@@ -15,6 +16,11 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowLeft,
+  ExternalLink,
+  EyeOff,
+  FileText,
+  Hand,
+  ImagePlus,
   MessageCircle,
   Mic,
   Pause,
@@ -42,6 +48,14 @@ interface PeerUser {
   role: string;
   departmentId: string;
   currentSemesterId: string;
+  isAnonAlias?: boolean;
+}
+
+interface MaterialShareRef {
+  id: string;
+  title: string;
+  courseId: string;
+  externalUrl: string;
 }
 
 interface ChatMessage {
@@ -50,20 +64,79 @@ interface ChatMessage {
   senderName: string;
   senderStudentId: string;
   senderRole: string;
+  isAnonymous?: boolean;
   text: string;
   audioData?: string;
   durationSec?: number;
   waveform?: number[];
+  imageData?: string;
+  materialRef?: MaterialShareRef | null;
   replyTo?: { id: string; senderName: string; preview: string } | null;
   reactions?: Record<string, string[]>;
   createdAtMs: number;
   roomId?: string;
   threadId?: string;
+  anonSenderUid?: string;
+}
+
+interface HandRaiseItem {
+  id: string;
+  messageId: string;
+  roomId: string;
+  questionPreview: string;
+  questionSenderUid: string;
+  isAnonymousQuestion: boolean;
+  helperUid: string;
+  helperName: string;
+  helperStudentId: string;
+  status: 'pending' | 'accepted' | 'declined';
+  threadId: string;
+  createdAtMs: number;
 }
 
 const QUICK_EMOJIS = ['😊', '😂', '❤️', '🔥', '👍', '🎉', '👏', '📚', '💡', '💯'];
 const REACTION_CHOICES = ['👍', '❤️', '😂', '🔥', '👏'];
 const MAX_VOICE_SEC = 25;
+
+function compressChatImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxW = 540;
+        const scale = Math.min(1, maxW / img.width);
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(url);
+          reject(new Error('Canvas unavailable'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        const out = canvas.toDataURL('image/jpeg', 0.72);
+        URL.revokeObjectURL(url);
+        if (out.length > 340000) {
+          reject(new Error('Image too large after compression. Try a smaller photo.'));
+          return;
+        }
+        resolve(out);
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        reject(e);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Could not read image'));
+    };
+    img.src = url;
+  });
+}
 
 function VoiceNotePlayer({
   src,
@@ -79,7 +152,10 @@ function VoiceNotePlayer({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
-  const bars = waveform && waveform.length > 0 ? waveform : [30, 55, 75, 45, 85, 60, 40, 70, 90, 50, 35, 65, 80, 45, 30];
+  const bars =
+    waveform && waveform.length > 0
+      ? waveform
+      : [30, 55, 75, 45, 85, 60, 40, 70, 90, 50, 35, 65, 80, 45, 30];
 
   const togglePlay = () => {
     const audio = audioRef.current;
@@ -114,35 +190,25 @@ function VoiceNotePlayer({
         className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-90 ${
           isMine ? 'bg-white/25 text-white' : 'bg-[#6D4AFF] text-white'
         }`}
-        aria-label={playing ? 'Pause voice note' : 'Play voice note'}
       >
         {playing ? <Pause size={14} /> : <Play size={14} className="ml-0.5" />}
       </button>
-
       <div className="flex items-center gap-[3px] flex-1 h-7">
         {bars.map((val, idx) => {
-          const barPct = (idx / bars.length) * 100;
-          const active = barPct <= progress;
+          const active = (idx / bars.length) * 100 <= progress;
           return (
             <span
               key={idx}
               style={{ height: `${Math.max(22, val)}%` }}
-              className={`w-1 rounded-full transition-colors duration-150 ${
-                playing ? 'animate-pulse' : ''
-              } ${
+              className={`w-1 rounded-full ${playing ? 'animate-pulse' : ''} ${
                 isMine
-                  ? active
-                    ? 'bg-white'
-                    : 'bg-white/40'
-                  : active
-                  ? 'bg-[#6D4AFF]'
-                  : 'bg-slate-300 dark:bg-white/25'
+                  ? active ? 'bg-white' : 'bg-white/40'
+                  : active ? 'bg-[#6D4AFF]' : 'bg-slate-300 dark:bg-white/25'
               }`}
             />
           );
         })}
       </div>
-
       <span className={`text-[10px] font-bold tabular-nums shrink-0 ${isMine ? 'text-white/90' : 'text-slate-500'}`}>
         0:{String(durationSec ?? 0).padStart(2, '0')}
       </span>
@@ -163,6 +229,10 @@ export default function MessagesPage() {
   const [activePeer, setActivePeer] = useState<PeerUser | null>(null);
   const [allDmMsgs, setAllDmMsgs] = useState<ChatMessage[]>([]);
 
+  const [materials, setMaterials] = useState<MaterialShareRef[]>([]);
+  const [showMaterialPicker, setShowMaterialPicker] = useState(false);
+
+  const [isAnonymous, setIsAnonymous] = useState(false);
   const [text, setText] = useState('');
   const [showEmojis, setShowEmojis] = useState(false);
   const [reactTargetId, setReactTargetId] = useState<string | null>(null);
@@ -170,9 +240,14 @@ export default function MessagesPage() {
   const [sending, setSending] = useState(false);
   const [errMsg, setErrMsg] = useState('');
 
-  // Voice recording state
+  // Hand Raise States
+  const [incomingRaises, setIncomingRaises] = useState<HandRaiseItem[]>([]);
+  const [myRaises, setMyRaises] = useState<HandRaiseItem[]>([]);
+
+  // Voice & Image Refs
   const [recording, setRecording] = useState(false);
   const [recSec, setRecSec] = useState(0);
+  const imgInputRef = useRef<HTMLInputElement | null>(null);
   const mediaRecRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
@@ -183,60 +258,85 @@ export default function MessagesPage() {
     if (!loading && !firebaseUser) router.replace('/login');
   }, [loading, firebaseUser, router]);
 
+  // Load peers + FinSpace materials
   useEffect(() => {
     if (!firebaseUser || profile?.status !== 'active') return;
     (async () => {
       const token = await firebaseUser.getIdToken();
-      const res = await fetch('/api/messages/peers', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
+      const [peerRes, matSnap] = await Promise.allSettled([
+        fetch('/api/messages/peers', { headers: { Authorization: `Bearer ${token}` } }),
+        getDocs(query(collection(db, 'materials'), where('semesterId', '==', profile.currentSemesterId))),
+      ]);
+      if (peerRes.status === 'fulfilled' && peerRes.value.ok) {
+        const data = await peerRes.value.json();
         setPeers(data.peers ?? []);
+      }
+      if (matSnap.status === 'fulfilled') {
+        setMaterials(
+          matSnap.value.docs.map((d) => ({
+            id: d.id,
+            title: String(d.data().title ?? ''),
+            courseId: String(d.data().courseId ?? ''),
+            externalUrl: String(d.data().externalUrl ?? ''),
+          }))
+        );
       }
     })();
   }, [firebaseUser, profile]);
 
-  const activeRoomId =
-    groupRoom === 'ALL' ? 'ALL' : profile?.currentSemesterId || 'Y1-S1';
+  const activeRoomId = groupRoom === 'ALL' ? 'ALL' : profile?.currentSemesterId || 'Y1-S1';
 
+  // Group Chat Listener
   useEffect(() => {
     if (!firebaseUser || profile?.status !== 'active') return;
     const q = query(collection(db, 'group_messages'), where('roomId', '==', activeRoomId));
-    const unsub = onSnapshot(
+    return onSnapshot(
       q,
       (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<ChatMessage, 'id'>),
-        }));
+        const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ChatMessage, 'id'>) }));
         list.sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
         setGroupMsgs(list.slice(-100));
       },
       (err) => setErrMsg(err.message)
     );
-    return () => unsub();
   }, [firebaseUser, profile, activeRoomId]);
 
+  // Direct Messages Listener
   useEffect(() => {
     if (!firebaseUser || profile?.status !== 'active') return;
-    const q = query(
-      collection(db, 'dm_messages'),
-      where('participants', 'array-contains', firebaseUser.uid)
-    );
-    const unsub = onSnapshot(
+    const q = query(collection(db, 'dm_messages'), where('participants', 'array-contains', firebaseUser.uid));
+    return onSnapshot(
       q,
       (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<ChatMessage, 'id'>),
-        }));
+        const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ChatMessage, 'id'>) }));
         list.sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
         setAllDmMsgs(list);
       },
       (err) => setErrMsg(err.message)
     );
-    return () => unsub();
+  }, [firebaseUser, profile]);
+
+  // Hand Raises Listeners (Incoming for my questions + My outgoing offers)
+  useEffect(() => {
+    if (!firebaseUser || profile?.status !== 'active') return;
+    const qIn = query(collection(db, 'hand_raises'), where('questionSenderUid', '==', firebaseUser.uid));
+    const qOut = query(collection(db, 'hand_raises'), where('helperUid', '==', firebaseUser.uid));
+
+    const unsub1 = onSnapshot(qIn, (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<HandRaiseItem, 'id'>) }));
+      list.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+      setIncomingRaises(list);
+    });
+    const unsub2 = onSnapshot(qOut, (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<HandRaiseItem, 'id'>) }));
+      list.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+      setMyRaises(list);
+    });
+
+    return () => {
+      unsub1();
+      unsub2();
+    };
   }, [firebaseUser, profile]);
 
   const activeThreadId =
@@ -251,18 +351,29 @@ export default function MessagesPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [currentMessages.length, mode, activePeer]);
 
-  const dispatchPayload = async (payload: { text: string; audioData?: string; durationSec?: number; waveform?: number[] }) => {
+  const dispatchPayload = async (payload: {
+    text: string;
+    audioData?: string;
+    durationSec?: number;
+    waveform?: number[];
+    imageData?: string;
+    materialRef?: MaterialShareRef;
+  }) => {
     if (!firebaseUser || !profile) return;
     setSending(true);
     setErrMsg('');
     try {
+      const anonActive = mode === 'group' && isAnonymous;
       const base = {
         senderUid: firebaseUser.uid,
-        senderName: profile.fullName,
-        senderStudentId: profile.studentId,
-        senderRole: profile.role,
+        senderName: anonActive ? 'Anonymous' : profile.fullName,
+        senderStudentId: anonActive ? 'HIDDEN' : profile.studentId,
+        senderRole: anonActive ? 'anonymous' : profile.role,
+        isAnonymous: anonActive,
         text: payload.text,
         ...(payload.audioData ? { audioData: payload.audioData, durationSec: payload.durationSec, waveform: payload.waveform } : {}),
+        ...(payload.imageData ? { imageData: payload.imageData } : {}),
+        ...(payload.materialRef ? { materialRef: payload.materialRef } : {}),
         replyTo: replyTo ?? null,
         reactions: {},
         createdAtMs: Date.now(),
@@ -274,12 +385,17 @@ export default function MessagesPage() {
       } else if (activePeer) {
         await addDoc(collection(db, 'dm_messages'), {
           ...base,
+          isAnonymous: false,
+          senderName: profile.fullName,
+          senderStudentId: profile.studentId,
+          senderRole: profile.role,
           threadId: activeThreadId,
           participants: [firebaseUser.uid, activePeer.uid],
         });
       }
       setReplyTo(null);
       setShowEmojis(false);
+      setShowMaterialPicker(false);
     } catch (err: unknown) {
       setErrMsg(err instanceof Error ? err.message : 'Failed to send message');
     } finally {
@@ -296,6 +412,101 @@ export default function MessagesPage() {
     await dispatchPayload({ text: msgText });
   };
 
+  const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSending(true);
+    setErrMsg('');
+    try {
+      const imageData = await compressChatImage(file);
+      await dispatchPayload({ text: '', imageData });
+    } catch (err: unknown) {
+      setErrMsg(err instanceof Error ? err.message : 'Image upload failed');
+    } finally {
+      setSending(false);
+      if (imgInputRef.current) imgInputRef.current.value = '';
+    }
+  };
+
+  const handleRaiseHand = async (m: ChatMessage) => {
+    if (!firebaseUser || !profile || m.senderUid === firebaseUser.uid) return;
+    const already = myRaises.some((r) => r.messageId === m.id && r.status !== 'declined');
+    if (already) return;
+    await addDoc(collection(db, 'hand_raises'), {
+      messageId: m.id,
+      roomId: activeRoomId,
+      questionPreview: m.audioData ? 'Voice Question' : m.imageData ? 'Image Question' : m.text.slice(0, 60),
+      questionSenderUid: m.senderUid,
+      isAnonymousQuestion: Boolean(m.isAnonymous),
+      helperUid: firebaseUser.uid,
+      helperName: profile.fullName,
+      helperStudentId: profile.studentId,
+      status: 'pending',
+      threadId: '',
+      createdAtMs: Date.now(),
+    });
+  };
+
+  const handleAcceptHandRaise = async (hr: HandRaiseItem) => {
+    if (!firebaseUser || !profile) return;
+    const threadId = [hr.questionSenderUid, hr.helperUid].sort().join('_');
+
+    await updateDoc(doc(db, 'hand_raises', hr.id), {
+      status: 'accepted',
+      threadId,
+    });
+
+    await addDoc(collection(db, 'dm_messages'), {
+      threadId,
+      participants: [hr.questionSenderUid, hr.helperUid],
+      senderUid: firebaseUser.uid,
+      senderName: hr.isAnonymousQuestion ? 'Anonymous Asker' : profile.fullName,
+      senderStudentId: hr.isAnonymousQuestion ? 'HIDDEN' : profile.studentId,
+      senderRole: hr.isAnonymousQuestion ? 'anonymous' : profile.role,
+      text: `✋ Hand raise accepted! Discussing: "${hr.questionPreview}"`,
+      createdAtMs: Date.now(),
+      createdAt: serverTimestamp(),
+    });
+
+    const helperPeer = peers.find((p) => p.uid === hr.helperUid) ?? {
+      uid: hr.helperUid,
+      fullName: hr.helperName,
+      studentId: hr.helperStudentId,
+      role: 'student',
+      departmentId: '',
+      currentSemesterId: '',
+    };
+    setActivePeer(helperPeer);
+    setMode('direct');
+  };
+
+  const handleDeclineHandRaise = async (hr: HandRaiseItem) => {
+    await updateDoc(doc(db, 'hand_raises', hr.id), { status: 'declined' });
+  };
+
+  const openAcceptedHelperDm = (hr: HandRaiseItem) => {
+    const askerPeer: PeerUser = hr.isAnonymousQuestion
+      ? {
+          uid: hr.questionSenderUid,
+          fullName: 'Anonymous Asker',
+          studentId: 'HIDDEN',
+          role: 'anonymous',
+          departmentId: '',
+          currentSemesterId: '',
+          isAnonAlias: true,
+        }
+      : peers.find((p) => p.uid === hr.questionSenderUid) ?? {
+          uid: hr.questionSenderUid,
+          fullName: 'Classmate',
+          studentId: '',
+          role: 'student',
+          departmentId: '',
+          currentSemesterId: '',
+        };
+    setActivePeer(askerPeer);
+    setMode('direct');
+  };
+
   const cleanupRecording = () => {
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
@@ -307,43 +518,36 @@ export default function MessagesPage() {
   const startVoiceRecording = async () => {
     setErrMsg('');
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      setErrMsg('Voice recording is not supported on this browser.');
+      setErrMsg('Voice recording not supported on this browser.');
       return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
         : MediaRecorder.isTypeSupported('audio/mp4')
         ? 'audio/mp4'
         : '';
-
       const rec = mimeType
         ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 20000 })
         : new MediaRecorder(stream);
-
       chunksRef.current = [];
       rec.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
       };
-
       mediaRecRef.current = rec;
       rec.start();
       setRecording(true);
       setRecSec(0);
-
       let elapsed = 0;
       timerRef.current = setInterval(() => {
         elapsed += 1;
         setRecSec(elapsed);
-        if (elapsed >= MAX_VOICE_SEC) {
-          stopAndSendVoice(elapsed);
-        }
+        if (elapsed >= MAX_VOICE_SEC) stopAndSendVoice(elapsed);
       }, 1000);
     } catch {
-      setErrMsg('Microphone permission denied. Please allow mic access in browser settings.');
+      setErrMsg('Microphone access denied.');
     }
   };
 
@@ -362,17 +566,15 @@ export default function MessagesPage() {
       cleanupRecording();
       return;
     }
-
     rec.onstop = () => {
       const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/mp4' });
       cleanupRecording();
       if (blob.size === 0) return;
-
       const reader = new FileReader();
       reader.onloadend = async () => {
         const dataUrl = typeof reader.result === 'string' ? reader.result : '';
         if (!dataUrl || dataUrl.length > 345000) {
-          setErrMsg('Voice note is too large for free storage. Keep it under 20 seconds.');
+          setErrMsg('Voice note too large. Keep it under 20 seconds.');
           return;
         }
         const fakeWave = Array.from({ length: 16 }, () => Math.floor(25 + Math.random() * 68));
@@ -380,7 +582,6 @@ export default function MessagesPage() {
       };
       reader.readAsDataURL(blob);
     };
-
     rec.stop();
   };
 
@@ -390,12 +591,9 @@ export default function MessagesPage() {
     const currentMap = { ...(msg.reactions ?? {}) };
     const users = currentMap[emoji] ?? [];
     const exists = users.includes(firebaseUser.uid);
-    const updatedUsers = exists
-      ? users.filter((u) => u !== firebaseUser.uid)
-      : [...users, firebaseUser.uid];
+    const updatedUsers = exists ? users.filter((u) => u !== firebaseUser.uid) : [...users, firebaseUser.uid];
     if (updatedUsers.length === 0) delete currentMap[emoji];
     else currentMap[emoji] = updatedUsers;
-
     setReactTargetId(null);
     await updateDoc(doc(db, col, msg.id), { reactions: currentMap });
   };
@@ -405,6 +603,9 @@ export default function MessagesPage() {
     await deleteDoc(doc(db, col, msgId));
   };
 
+  const pendingIncoming = incomingRaises.filter((r) => r.status === 'pending');
+  const acceptedOutgoing = myRaises.filter((r) => r.status === 'accepted');
+
   const filteredPeers = peers.filter(
     (p) =>
       p.fullName.toLowerCase().includes(peerSearch.toLowerCase()) ||
@@ -413,7 +614,7 @@ export default function MessagesPage() {
 
   return (
     <AppShell title="Messages">
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         {/* Top Mode Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex gap-2">
@@ -439,7 +640,7 @@ export default function MessagesPage() {
             <div className="flex gap-1.5">
               <button
                 onClick={() => setGroupRoom('semester')}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border ${
                   groupRoom === 'semester' ? 'bg-[#0B5ED7] text-white border-transparent' : 'bg-white text-slate-600 border-slate-200'
                 }`}
               >
@@ -447,7 +648,7 @@ export default function MessagesPage() {
               </button>
               <button
                 onClick={() => setGroupRoom('ALL')}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border ${
                   groupRoom === 'ALL' ? 'bg-[#0B5ED7] text-white border-transparent' : 'bg-white text-slate-600 border-slate-200'
                 }`}
               >
@@ -456,6 +657,54 @@ export default function MessagesPage() {
             </div>
           )}
         </div>
+
+        {/* Live Hand Raise Accept / Open DM Notifications */}
+        {pendingIncoming.length > 0 && (
+          <Card className="p-3 border-l-4 border-[#6D4AFF] space-y-2 animate-fs-in">
+            <p className="text-xs font-bold text-[#6D4AFF] dark:text-violet-300 flex items-center gap-1.5">
+              <Hand size={14} /> Someone raised a hand to help with your question!
+            </p>
+            {pendingIncoming.slice(0, 3).map((hr) => (
+              <div key={hr.id} className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 text-xs">
+                <div className="min-w-0">
+                  <p className="font-bold text-slate-900">
+                    {hr.helperName} <span className="text-slate-500 font-normal">({hr.helperStudentId})</span>
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">Re: &ldquo;{hr.questionPreview}&rdquo;</p>
+                </div>
+                <div className="flex gap-1.5 shrink-0">
+                  <button
+                    onClick={() => handleAcceptHandRaise(hr)}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold"
+                  >
+                    Accept &amp; Open DM
+                  </button>
+                  <button
+                    onClick={() => handleDeclineHandRaise(hr)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600"
+                  >
+                    Decline
+                  </button>
+                </div>
+              </div>
+            ))}
+          </Card>
+        )}
+
+        {acceptedOutgoing.length > 0 && mode === 'group' && (
+          <Card className="p-3 border-l-4 border-emerald-500 flex flex-wrap items-center justify-between gap-2 animate-fs-in">
+            <div className="text-xs">
+              <strong className="text-emerald-700 dark:text-emerald-300">✋ Hand Raise Accepted!</strong>
+              <span className="text-slate-600 ml-1.5">You can now chat directly about &ldquo;{acceptedOutgoing[0].questionPreview}&rdquo;.</span>
+            </div>
+            <button
+              onClick={() => openAcceptedHelperDm(acceptedOutgoing[0])}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+            >
+              Enter Direct Chat →
+            </button>
+          </Card>
+        )}
 
         {errMsg && (
           <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
@@ -466,7 +715,7 @@ export default function MessagesPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Peers List */}
           {mode === 'direct' && (
-            <Card className={`lg:col-span-4 p-3 space-y-3 h-[70vh] flex flex-col ${activePeer ? 'hidden lg:flex' : 'flex'}`}>
+            <Card className={`lg:col-span-4 p-3 space-y-3 h-[68vh] flex flex-col ${activePeer ? 'hidden lg:flex' : 'flex'}`}>
               <div className="relative">
                 <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
                 <input
@@ -508,8 +757,7 @@ export default function MessagesPage() {
           )}
 
           {/* Chat Window */}
-          <Card className={`${mode === 'direct' ? 'lg:col-span-8' : 'lg:col-span-12'} flex flex-col h-[70vh] overflow-hidden ${mode === 'direct' && !activePeer ? 'hidden lg:flex' : 'flex'}`}>
-            {/* Chat Header */}
+          <Card className={`${mode === 'direct' ? 'lg:col-span-8' : 'lg:col-span-12'} flex flex-col h-[68vh] overflow-hidden ${mode === 'direct' && !activePeer ? 'hidden lg:flex' : 'flex'}`}>
             <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 {mode === 'direct' && activePeer && (
@@ -524,24 +772,24 @@ export default function MessagesPage() {
                         ? 'All FinSpace Lounge'
                         : `${getSemesterLabel(profile?.currentSemesterId)} Group`
                       : activePeer
-                      ? `${activePeer.fullName} (${activePeer.studentId})`
+                      ? `${activePeer.fullName}${activePeer.studentId && activePeer.studentId !== 'HIDDEN' ? ` (${activePeer.studentId})` : ''}`
                       : 'Select someone to start chatting'}
                   </h2>
                   <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Permanent Text &amp; Voice Messages
+                    Text • Voice • Photos • Study Materials
                   </p>
                 </div>
               </div>
               <Badge variant="paid">LIVE</Badge>
             </div>
 
-            {/* Feed */}
+            {/* Messages Feed */}
             <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5">
               {mode === 'direct' && !activePeer ? (
-                <EmptyState icon={<MessageCircle size={20} />} title="Direct Messaging" description="Pick anyone from the list to send permanent text or voice messages." />
+                <EmptyState icon={<MessageCircle size={20} />} title="Direct Messaging" description="Pick a classmate or accept a Hand Raise to chat privately." />
               ) : currentMessages.length === 0 ? (
-                <EmptyState icon={<MessageCircle size={20} />} title="Start the conversation" description="Send a text or hold/tap the Mic icon for a voice note!" />
+                <EmptyState icon={<MessageCircle size={20} />} title="Start the conversation" description="Send text, voice notes, photos, materials, or post anonymously!" />
               ) : (
                 currentMessages.map((m) => {
                   const isMine = m.senderUid === firebaseUser?.uid;
@@ -550,48 +798,41 @@ export default function MessagesPage() {
                     ? new Date(m.createdAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                     : '';
                   const reactionEntries = Object.entries(m.reactions ?? {}).filter(([, list]) => list.length > 0);
+                  const myRaised = myRaises.find((r) => r.messageId === m.id);
 
                   return (
                     <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} animate-fs-in group`}>
                       <div className="flex items-center gap-1.5 mb-1 px-1">
-                        <span className="text-[11px] font-semibold text-slate-600">
-                          {isMine ? 'You' : `${m.senderName} (${m.senderStudentId})`}
-                        </span>
-                        {m.senderRole === 'super_admin' && (
+                        {m.isAnonymous ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6D4AFF] dark:text-violet-300">
+                            <EyeOff size={11} /> {isMine ? 'You (Anonymous)' : 'Anonymous Member'}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-slate-600">
+                            {isMine ? 'You' : `${m.senderName} (${m.senderStudentId})`}
+                          </span>
+                        )}
+                        {!m.isAnonymous && m.senderRole === 'super_admin' && (
                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600">ADMIN</span>
                         )}
                         <span className="text-[10px] text-slate-400">{timeStr}</span>
                       </div>
 
-                      <div className="flex items-end gap-1.5 max-w-[88%] sm:max-w-[72%]">
+                      <div className="flex items-end gap-1.5 max-w-[88%] sm:max-w-[74%]">
                         {isMine && (
-                          <div className="flex items-center gap-0.5 opacity-75 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                            <button
-                              onClick={() => setReactTargetId(reactTargetId === m.id ? null : m.id)}
-                              className="p-1 text-slate-400 hover:text-[#6D4AFF]"
-                              aria-label="React"
-                            >
-                              <Smile size={13} />
-                            </button>
-                            <button
-                              onClick={() => setReplyTo({ id: m.id, senderName: m.senderName, preview: m.audioData ? '🎙️ Voice Note' : m.text.slice(0, 45) })}
-                              className="p-1 text-slate-400 hover:text-[#6D4AFF]"
-                              aria-label="Reply"
-                            >
-                              <Reply size={13} />
-                            </button>
-                            {canDelete && (
-                              <button onClick={() => deleteMsg(m.id)} className="p-1 text-slate-400 hover:text-red-500" aria-label="Delete">
-                                <Trash2 size={13} />
-                              </button>
-                            )}
+                          <div className="flex items-center gap-0.5 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                            <button onClick={() => setReactTargetId(reactTargetId === m.id ? null : m.id)} className="p-1 text-slate-400 hover:text-[#6D4AFF]"><Smile size={13} /></button>
+                            <button onClick={() => setReplyTo({ id: m.id, senderName: m.isAnonymous ? 'Anonymous' : m.senderName, preview: m.audioData ? '🎙️ Voice Note' : m.imageData ? '🖼️ Photo' : m.materialRef ? `📚 ${m.materialRef.title}` : m.text.slice(0, 45) })} className="p-1 text-slate-400 hover:text-[#6D4AFF]"><Reply size={13} /></button>
+                            {canDelete && <button onClick={() => deleteMsg(m.id)} className="p-1 text-slate-400 hover:text-red-500"><Trash2 size={13} /></button>}
                           </div>
                         )}
 
                         <div
-                          className={`px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm space-y-1.5 transition-transform ${
+                          className={`px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm space-y-2 ${
                             isMine
                               ? 'bg-[#0A2259] text-white rounded-br-sm shadow-sm'
+                              : m.isAnonymous
+                              ? 'bg-violet-50 dark:bg-[#1D1930] border border-violet-200 dark:border-violet-500/35 text-slate-900 rounded-bl-sm'
                               : 'bg-slate-100 text-slate-900 rounded-bl-sm'
                           }`}
                         >
@@ -602,55 +843,83 @@ export default function MessagesPage() {
                             </div>
                           )}
 
-                          {m.audioData ? (
-                            <VoiceNotePlayer src={m.audioData} durationSec={m.durationSec} waveform={m.waveform} isMine={isMine} />
-                          ) : (
-                            <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>
+                          {m.audioData && <VoiceNotePlayer src={m.audioData} durationSec={m.durationSec} waveform={m.waveform} isMine={isMine} />}
+
+                          {m.imageData && (
+                            <img src={m.imageData} alt="Shared photo" className="rounded-xl max-h-56 w-auto object-cover border border-white/20" />
+                          )}
+
+                          {m.materialRef && (
+                            <a
+                              href={m.materialRef.externalUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className={`flex items-center justify-between gap-2.5 p-2.5 rounded-xl border ${
+                                isMine ? 'bg-white/15 border-white/25 text-white' : 'bg-white border-slate-200 text-slate-900'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <FileText size={16} className="shrink-0" />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold truncate">{m.materialRef.title}</p>
+                                  <p className="text-[10px] opacity-80">{m.materialRef.courseId}</p>
+                                </div>
+                              </div>
+                              <ExternalLink size={13} className="shrink-0" />
+                            </a>
+                          )}
+
+                          {m.text && <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>}
+
+                          {/* Hand Raise button on group questions from others */}
+                          {mode === 'group' && !isMine && (
+                            <div className="pt-1">
+                              {myRaised ? (
+                                myRaised.status === 'accepted' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openAcceptedHelperDm(myRaised)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold"
+                                  >
+                                    ✓ Accepted • Open DM →
+                                  </button>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
+                                    ✋ Hand Raised ({myRaised.status})
+                                  </span>
+                                )
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRaiseHand(m)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#111018] border border-slate-200 dark:border-white/15 text-[10px] font-bold text-[#6D4AFF] dark:text-violet-300 hover:bg-violet-50 transition-colors"
+                                >
+                                  <Hand size={11} /> Raise Hand to Answer
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
 
                         {!isMine && (
-                          <div className="flex items-center gap-0.5 opacity-75 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                            <button
-                              onClick={() => setReactTargetId(reactTargetId === m.id ? null : m.id)}
-                              className="p-1 text-slate-400 hover:text-[#6D4AFF]"
-                              aria-label="React"
-                            >
-                              <Smile size={13} />
-                            </button>
-                            <button
-                              onClick={() => setReplyTo({ id: m.id, senderName: m.senderName, preview: m.audioData ? '🎙️ Voice Note' : m.text.slice(0, 45) })}
-                              className="p-1 text-slate-400 hover:text-[#6D4AFF]"
-                              aria-label="Reply"
-                            >
-                              <Reply size={13} />
-                            </button>
-                            {canDelete && (
-                              <button onClick={() => deleteMsg(m.id)} className="p-1 text-slate-400 hover:text-red-500" aria-label="Delete">
-                                <Trash2 size={13} />
-                              </button>
-                            )}
+                          <div className="flex items-center gap-0.5 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                            <button onClick={() => setReactTargetId(reactTargetId === m.id ? null : m.id)} className="p-1 text-slate-400 hover:text-[#6D4AFF]"><Smile size={13} /></button>
+                            <button onClick={() => setReplyTo({ id: m.id, senderName: m.isAnonymous ? 'Anonymous' : m.senderName, preview: m.audioData ? '🎙️ Voice Note' : m.imageData ? '🖼️ Photo' : m.materialRef ? `📚 ${m.materialRef.title}` : m.text.slice(0, 45) })} className="p-1 text-slate-400 hover:text-[#6D4AFF]"><Reply size={13} /></button>
+                            {canDelete && <button onClick={() => deleteMsg(m.id)} className="p-1 text-slate-400 hover:text-red-500"><Trash2 size={13} /></button>}
                           </div>
                         )}
                       </div>
 
-                      {/* Reaction Picker Popup */}
                       {reactTargetId === m.id && (
                         <div className="mt-1 px-2 py-1 rounded-full bg-white border border-slate-200 shadow-md flex items-center gap-1.5 animate-fs-in">
                           {REACTION_CHOICES.map((em) => (
-                            <button
-                              key={em}
-                              type="button"
-                              onClick={() => toggleReaction(m, em)}
-                              className="text-sm hover:scale-125 transition-transform px-0.5"
-                            >
+                            <button key={em} type="button" onClick={() => toggleReaction(m, em)} className="text-sm hover:scale-125 transition-transform px-0.5">
                               {em}
                             </button>
                           ))}
                         </div>
                       )}
 
-                      {/* Existing Reaction Pills */}
                       {reactionEntries.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-1 px-1">
                           {reactionEntries.map(([em, users]) => {
@@ -660,7 +929,7 @@ export default function MessagesPage() {
                                 key={em}
                                 type="button"
                                 onClick={() => toggleReaction(m, em)}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border transition-all active:scale-95 ${
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border ${
                                   iReacted
                                     ? 'bg-violet-100 dark:bg-violet-500/25 border-violet-300 text-[#6D4AFF] dark:text-violet-200'
                                     : 'bg-slate-50 border-slate-200 text-slate-600'
@@ -680,30 +949,65 @@ export default function MessagesPage() {
               <div ref={bottomRef} />
             </div>
 
-            {/* Composer Area */}
+            {/* Composer */}
             {(mode === 'group' || activePeer) && (
               <div className="border-t border-slate-100 p-3 space-y-2">
-                {/* Reply Banner */}
+                {mode === 'group' && (
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsAnonymous(!isAnonymous)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition-all ${
+                        isAnonymous
+                          ? 'bg-[#6D4AFF] text-white border-[#6D4AFF]'
+                          : 'bg-slate-50 text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      <EyeOff size={12} />
+                      {isAnonymous ? 'Anonymous Mode: ON (Identity Hidden)' : 'Send Anonymously'}
+                    </button>
+                    <span className="text-[10px] text-slate-400">Free photo, voice &amp; material sharing</span>
+                  </div>
+                )}
+
                 {replyTo && (
                   <div className="px-3 py-2 rounded-xl bg-slate-50 border-l-4 border-[#6D4AFF] flex items-center justify-between gap-2 text-xs animate-fs-in">
                     <div className="min-w-0">
                       <span className="font-bold text-[#6D4AFF] block">Replying to {replyTo.senderName}</span>
                       <span className="text-slate-500 truncate block">{replyTo.preview}</span>
                     </div>
-                    <button onClick={() => setReplyTo(null)} className="p-1 text-slate-400 hover:text-slate-700"><X size={14} /></button>
+                    <button onClick={() => setReplyTo(null)} className="p-1 text-slate-400"><X size={14} /></button>
                   </div>
                 )}
 
-                {/* Quick Emoji Bar */}
+                {showMaterialPicker && (
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 max-h-40 overflow-y-auto animate-fs-in">
+                    <div className="flex items-center justify-between text-xs font-bold text-[#0A2259]">
+                      <span>Share Existing Study Material</span>
+                      <button onClick={() => setShowMaterialPicker(false)}><X size={14} /></button>
+                    </div>
+                    {materials.length === 0 ? (
+                      <p className="text-[11px] text-slate-500">No uploaded materials for your semester yet.</p>
+                    ) : (
+                      materials.map((mat) => (
+                        <button
+                          key={mat.id}
+                          type="button"
+                          onClick={() => dispatchPayload({ text: '', materialRef: mat })}
+                          className="w-full text-left p-2 rounded-lg bg-white border border-slate-200 text-xs flex items-center justify-between gap-2 hover:border-[#6D4AFF]"
+                        >
+                          <span className="font-semibold truncate">{mat.title}</span>
+                          <span className="text-[10px] text-[#6D4AFF] shrink-0">{mat.courseId}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+
                 {showEmojis && (
                   <div className="flex flex-wrap gap-2 px-2 py-1.5 rounded-xl bg-slate-50 border border-slate-200 animate-fs-in">
                     {QUICK_EMOJIS.map((em) => (
-                      <button
-                        key={em}
-                        type="button"
-                        onClick={() => setText((t) => `${t}${em}`)}
-                        className="text-lg hover:scale-125 transition-transform"
-                      >
+                      <button key={em} type="button" onClick={() => setText((t) => `${t}${em}`)} className="text-lg hover:scale-125 transition-transform">
                         {em}
                       </button>
                     ))}
@@ -711,67 +1015,48 @@ export default function MessagesPage() {
                 )}
 
                 {recording ? (
-                  <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-500/30 animate-fs-in">
+                  <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 animate-fs-in">
                     <div className="flex items-center gap-2.5">
                       <span className="h-2.5 w-2.5 rounded-full bg-red-500 animate-ping" />
-                      <span className="text-xs font-bold text-red-600 dark:text-red-400 tabular-nums">
+                      <span className="text-xs font-bold text-red-600 tabular-nums">
                         Recording 0:{String(recSec).padStart(2, '0')} / 0:{MAX_VOICE_SEC}
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={cancelVoiceRecording}
-                        className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs font-semibold"
-                      >
-                        <X size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => stopAndSendVoice()}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0A2259] text-white text-xs font-semibold"
-                      >
+                      <button type="button" onClick={cancelVoiceRecording} className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600"><X size={14} /></button>
+                      <button type="button" onClick={() => stopAndSendVoice()} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0A2259] text-white text-xs font-semibold">
                         <Square size={12} /> Send Voice
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <form onSubmit={sendTextMessage} className="flex items-center gap-1.5 sm:gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowEmojis(!showEmojis)}
-                      className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 hover:text-[#6D4AFF] active:scale-95 transition-all shrink-0"
-                      aria-label="Emoji picker"
-                    >
-                      <Smile size={17} />
+                  <form onSubmit={sendTextMessage} className="flex items-center gap-1.5">
+                    <button type="button" onClick={() => setShowEmojis(!showEmojis)} className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 shrink-0" aria-label="Emojis">
+                      <Smile size={16} />
                     </button>
+                    <button type="button" onClick={() => imgInputRef.current?.click()} className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 shrink-0" aria-label="Send Photo">
+                      <ImagePlus size={16} />
+                    </button>
+                    <button type="button" onClick={() => setShowMaterialPicker(!showMaterialPicker)} className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 shrink-0" aria-label="Share Material">
+                      <FileText size={16} />
+                    </button>
+                    <input ref={imgInputRef} type="file" accept="image/*" onChange={handleImagePick} className="hidden" />
 
                     <input
                       value={text}
                       onChange={(e) => setText(e.target.value)}
                       maxLength={1000}
-                      placeholder="Write a message..."
-                      className="flex-1 min-w-0 px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
+                      placeholder={isAnonymous ? 'Ask anonymously...' : 'Write a message...'}
+                      className="flex-1 min-w-0 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
                     />
 
                     {text.trim() ? (
-                      <button
-                        type="submit"
-                        disabled={sending}
-                        className="p-2.5 px-3.5 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-all shrink-0 disabled:opacity-50"
-                      >
+                      <button type="submit" disabled={sending} className="p-2.5 px-3 rounded-xl bg-[#0A2259] text-white text-xs font-semibold shrink-0 disabled:opacity-50">
                         <Send size={15} />
-                        <span className="hidden sm:inline">Send</span>
                       </button>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={startVoiceRecording}
-                        className="p-2.5 px-3.5 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-all shrink-0"
-                        aria-label="Record Voice Note"
-                      >
+                      <button type="button" onClick={startVoiceRecording} className="p-2.5 px-3 rounded-xl bg-[#0A2259] text-white text-xs font-semibold shrink-0" aria-label="Record Voice">
                         <Mic size={16} />
-                        <span className="hidden sm:inline">Voice</span>
                       </button>
                     )}
                   </form>
