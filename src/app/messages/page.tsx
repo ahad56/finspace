@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowLeft,
+  Download,
   ExternalLink,
   EyeOff,
   FileText,
@@ -33,6 +34,7 @@ import {
   Trash2,
   Users,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
@@ -76,7 +78,6 @@ interface ChatMessage {
   createdAtMs: number;
   roomId?: string;
   threadId?: string;
-  anonSenderUid?: string;
 }
 
 interface HandRaiseItem {
@@ -104,7 +105,7 @@ function compressChatImage(file: File): Promise<string> {
     const img = new Image();
     img.onload = () => {
       try {
-        const maxW = 540;
+        const maxW = 640;
         const scale = Math.min(1, maxW / img.width);
         const w = Math.round(img.width * scale);
         const h = Math.round(img.height * scale);
@@ -118,10 +119,10 @@ function compressChatImage(file: File): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, w, h);
-        const out = canvas.toDataURL('image/jpeg', 0.72);
+        const out = canvas.toDataURL('image/jpeg', 0.76);
         URL.revokeObjectURL(url);
         if (out.length > 340000) {
-          reject(new Error('Image too large after compression. Try a smaller photo.'));
+          reject(new Error('Image too large after compression. Try another photo.'));
           return;
         }
         resolve(out);
@@ -188,7 +189,7 @@ function VoiceNotePlayer({
         type="button"
         onClick={togglePlay}
         className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-90 ${
-          isMine ? 'bg-white/25 text-white' : 'bg-[#6D4AFF] text-white'
+          isMine ? 'bg-white/25 text-white' : 'bg-[#0D7366] text-white'
         }`}
       >
         {playing ? <Pause size={14} /> : <Play size={14} className="ml-0.5" />}
@@ -203,7 +204,7 @@ function VoiceNotePlayer({
               className={`w-1 rounded-full ${playing ? 'animate-pulse' : ''} ${
                 isMine
                   ? active ? 'bg-white' : 'bg-white/40'
-                  : active ? 'bg-[#6D4AFF]' : 'bg-slate-300 dark:bg-white/25'
+                  : active ? 'bg-[#0D7366]' : 'bg-slate-300 dark:bg-white/25'
               }`}
             />
           );
@@ -240,11 +241,13 @@ export default function MessagesPage() {
   const [sending, setSending] = useState(false);
   const [errMsg, setErrMsg] = useState('');
 
+  // Fullscreen image viewer
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
+
   // Hand Raise States
   const [incomingRaises, setIncomingRaises] = useState<HandRaiseItem[]>([]);
   const [myRaises, setMyRaises] = useState<HandRaiseItem[]>([]);
 
-  // Voice & Image Refs
   const [recording, setRecording] = useState(false);
   const [recSec, setRecSec] = useState(0);
   const imgInputRef = useRef<HTMLInputElement | null>(null);
@@ -258,7 +261,6 @@ export default function MessagesPage() {
     if (!loading && !firebaseUser) router.replace('/login');
   }, [loading, firebaseUser, router]);
 
-  // Load peers + FinSpace materials
   useEffect(() => {
     if (!firebaseUser || profile?.status !== 'active') return;
     (async () => {
@@ -286,7 +288,6 @@ export default function MessagesPage() {
 
   const activeRoomId = groupRoom === 'ALL' ? 'ALL' : profile?.currentSemesterId || 'Y1-S1';
 
-  // Group Chat Listener
   useEffect(() => {
     if (!firebaseUser || profile?.status !== 'active') return;
     const q = query(collection(db, 'group_messages'), where('roomId', '==', activeRoomId));
@@ -301,7 +302,6 @@ export default function MessagesPage() {
     );
   }, [firebaseUser, profile, activeRoomId]);
 
-  // Direct Messages Listener
   useEffect(() => {
     if (!firebaseUser || profile?.status !== 'active') return;
     const q = query(collection(db, 'dm_messages'), where('participants', 'array-contains', firebaseUser.uid));
@@ -316,7 +316,6 @@ export default function MessagesPage() {
     );
   }, [firebaseUser, profile]);
 
-  // Hand Raises Listeners (Incoming for my questions + My outgoing offers)
   useEffect(() => {
     if (!firebaseUser || profile?.status !== 'active') return;
     const qIn = query(collection(db, 'hand_raises'), where('questionSenderUid', '==', firebaseUser.uid));
@@ -615,7 +614,6 @@ export default function MessagesPage() {
   return (
     <AppShell title="Messages">
       <div className="space-y-3.5">
-        {/* Top Mode Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex gap-2">
             <button
@@ -658,10 +656,9 @@ export default function MessagesPage() {
           )}
         </div>
 
-        {/* Live Hand Raise Accept / Open DM Notifications */}
         {pendingIncoming.length > 0 && (
-          <Card className="p-3 border-l-4 border-[#6D4AFF] space-y-2 animate-fs-in">
-            <p className="text-xs font-bold text-[#6D4AFF] dark:text-violet-300 flex items-center gap-1.5">
+          <Card className="p-3 border-l-4 border-[#0D7366] space-y-2 animate-fs-in">
+            <p className="text-xs font-bold text-[#0D7366] flex items-center gap-1.5">
               <Hand size={14} /> Someone raised a hand to help with your question!
             </p>
             {pendingIncoming.slice(0, 3).map((hr) => (
@@ -673,16 +670,10 @@ export default function MessagesPage() {
                   <p className="text-[11px] text-slate-500 truncate">Re: &ldquo;{hr.questionPreview}&rdquo;</p>
                 </div>
                 <div className="flex gap-1.5 shrink-0">
-                  <button
-                    onClick={() => handleAcceptHandRaise(hr)}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold"
-                  >
+                  <button onClick={() => handleAcceptHandRaise(hr)} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold">
                     Accept &amp; Open DM
                   </button>
-                  <button
-                    onClick={() => handleDeclineHandRaise(hr)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600"
-                  >
+                  <button onClick={() => handleDeclineHandRaise(hr)} className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600">
                     Decline
                   </button>
                 </div>
@@ -697,10 +688,7 @@ export default function MessagesPage() {
               <strong className="text-emerald-700 dark:text-emerald-300">✋ Hand Raise Accepted!</strong>
               <span className="text-slate-600 ml-1.5">You can now chat directly about &ldquo;{acceptedOutgoing[0].questionPreview}&rdquo;.</span>
             </div>
-            <button
-              onClick={() => openAcceptedHelperDm(acceptedOutgoing[0])}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
-            >
+            <button onClick={() => openAcceptedHelperDm(acceptedOutgoing[0])} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">
               Enter Direct Chat →
             </button>
           </Card>
@@ -713,7 +701,6 @@ export default function MessagesPage() {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Peers List */}
           {mode === 'direct' && (
             <Card className={`lg:col-span-4 p-3 space-y-3 h-[68vh] flex flex-col ${activePeer ? 'hidden lg:flex' : 'flex'}`}>
               <div className="relative">
@@ -756,7 +743,6 @@ export default function MessagesPage() {
             </Card>
           )}
 
-          {/* Chat Window */}
           <Card className={`${mode === 'direct' ? 'lg:col-span-8' : 'lg:col-span-12'} flex flex-col h-[68vh] overflow-hidden ${mode === 'direct' && !activePeer ? 'hidden lg:flex' : 'flex'}`}>
             <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -784,7 +770,6 @@ export default function MessagesPage() {
               <Badge variant="paid">LIVE</Badge>
             </div>
 
-            {/* Messages Feed */}
             <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5">
               {mode === 'direct' && !activePeer ? (
                 <EmptyState icon={<MessageCircle size={20} />} title="Direct Messaging" description="Pick a classmate or accept a Hand Raise to chat privately." />
@@ -804,7 +789,7 @@ export default function MessagesPage() {
                     <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} animate-fs-in group`}>
                       <div className="flex items-center gap-1.5 mb-1 px-1">
                         {m.isAnonymous ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6D4AFF] dark:text-violet-300">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0D7366]">
                             <EyeOff size={11} /> {isMine ? 'You (Anonymous)' : 'Anonymous Member'}
                           </span>
                         ) : (
@@ -821,8 +806,8 @@ export default function MessagesPage() {
                       <div className="flex items-end gap-1.5 max-w-[88%] sm:max-w-[74%]">
                         {isMine && (
                           <div className="flex items-center gap-0.5 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                            <button onClick={() => setReactTargetId(reactTargetId === m.id ? null : m.id)} className="p-1 text-slate-400 hover:text-[#6D4AFF]"><Smile size={13} /></button>
-                            <button onClick={() => setReplyTo({ id: m.id, senderName: m.isAnonymous ? 'Anonymous' : m.senderName, preview: m.audioData ? '🎙️ Voice Note' : m.imageData ? '🖼️ Photo' : m.materialRef ? `📚 ${m.materialRef.title}` : m.text.slice(0, 45) })} className="p-1 text-slate-400 hover:text-[#6D4AFF]"><Reply size={13} /></button>
+                            <button onClick={() => setReactTargetId(reactTargetId === m.id ? null : m.id)} className="p-1 text-slate-400 hover:text-[#0D7366]"><Smile size={13} /></button>
+                            <button onClick={() => setReplyTo({ id: m.id, senderName: m.isAnonymous ? 'Anonymous' : m.senderName, preview: m.audioData ? '🎙️ Voice Note' : m.imageData ? '🖼️ Photo' : m.materialRef ? `📚 ${m.materialRef.title}` : m.text.slice(0, 45) })} className="p-1 text-slate-400 hover:text-[#0D7366]"><Reply size={13} /></button>
                             {canDelete && <button onClick={() => deleteMsg(m.id)} className="p-1 text-slate-400 hover:text-red-500"><Trash2 size={13} /></button>}
                           </div>
                         )}
@@ -832,12 +817,12 @@ export default function MessagesPage() {
                             isMine
                               ? 'bg-[#0A2259] text-white rounded-br-sm shadow-sm'
                               : m.isAnonymous
-                              ? 'bg-violet-50 dark:bg-[#1D1930] border border-violet-200 dark:border-violet-500/35 text-slate-900 rounded-bl-sm'
+                              ? 'bg-violet-50 border border-violet-200 text-slate-900 rounded-bl-sm'
                               : 'bg-slate-100 text-slate-900 rounded-bl-sm'
                           }`}
                         >
                           {m.replyTo && (
-                            <div className={`px-2.5 py-1.5 rounded-lg text-[11px] border-l-2 ${isMine ? 'bg-white/15 border-white/60 text-white/90' : 'bg-white/80 border-[#6D4AFF] text-slate-600'}`}>
+                            <div className={`px-2.5 py-1.5 rounded-lg text-[11px] border-l-2 ${isMine ? 'bg-white/15 border-white/60 text-white/90' : 'bg-white/80 border-[#0D7366] text-slate-600'}`}>
                               <span className="font-bold block">{m.replyTo.senderName}</span>
                               <span className="truncate block">{m.replyTo.preview}</span>
                             </div>
@@ -846,7 +831,21 @@ export default function MessagesPage() {
                           {m.audioData && <VoiceNotePlayer src={m.audioData} durationSec={m.durationSec} waveform={m.waveform} isMine={isMine} />}
 
                           {m.imageData && (
-                            <img src={m.imageData} alt="Shared photo" className="rounded-xl max-h-56 w-auto object-cover border border-white/20" />
+                            <button
+                              type="button"
+                              onClick={() => setPreviewImage(m.imageData!)}
+                              className="relative block group/img rounded-xl overflow-hidden focus:outline-none"
+                              aria-label="Open full photo"
+                            >
+                              <img
+                                src={m.imageData}
+                                alt="Shared photo"
+                                className="rounded-xl max-h-56 w-auto object-cover border border-white/20 transition-transform duration-200 group-hover/img:scale-[1.02]"
+                              />
+                              <span className="absolute bottom-2 right-2 px-2 py-1 rounded-full bg-black/60 text-white text-[10px] font-semibold inline-flex items-center gap-1">
+                                <ZoomIn size={11} /> Tap to view
+                              </span>
+                            </button>
                           )}
 
                           {m.materialRef && (
@@ -871,7 +870,6 @@ export default function MessagesPage() {
 
                           {m.text && <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>}
 
-                          {/* Hand Raise button on group questions from others */}
                           {mode === 'group' && !isMine && (
                             <div className="pt-1">
                               {myRaised ? (
@@ -884,7 +882,7 @@ export default function MessagesPage() {
                                     ✓ Accepted • Open DM →
                                   </button>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-semibold">
                                     ✋ Hand Raised ({myRaised.status})
                                   </span>
                                 )
@@ -892,7 +890,7 @@ export default function MessagesPage() {
                                 <button
                                   type="button"
                                   onClick={() => handleRaiseHand(m)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#111018] border border-slate-200 dark:border-white/15 text-[10px] font-bold text-[#6D4AFF] dark:text-violet-300 hover:bg-violet-50 transition-colors"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#101F1C] border border-slate-200 text-[10px] font-bold text-[#0D7366]"
                                 >
                                   <Hand size={11} /> Raise Hand to Answer
                                 </button>
@@ -903,8 +901,8 @@ export default function MessagesPage() {
 
                         {!isMine && (
                           <div className="flex items-center gap-0.5 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                            <button onClick={() => setReactTargetId(reactTargetId === m.id ? null : m.id)} className="p-1 text-slate-400 hover:text-[#6D4AFF]"><Smile size={13} /></button>
-                            <button onClick={() => setReplyTo({ id: m.id, senderName: m.isAnonymous ? 'Anonymous' : m.senderName, preview: m.audioData ? '🎙️ Voice Note' : m.imageData ? '🖼️ Photo' : m.materialRef ? `📚 ${m.materialRef.title}` : m.text.slice(0, 45) })} className="p-1 text-slate-400 hover:text-[#6D4AFF]"><Reply size={13} /></button>
+                            <button onClick={() => setReactTargetId(reactTargetId === m.id ? null : m.id)} className="p-1 text-slate-400 hover:text-[#0D7366]"><Smile size={13} /></button>
+                            <button onClick={() => setReplyTo({ id: m.id, senderName: m.isAnonymous ? 'Anonymous' : m.senderName, preview: m.audioData ? '🎙️ Voice Note' : m.imageData ? '🖼️ Photo' : m.materialRef ? `📚 ${m.materialRef.title}` : m.text.slice(0, 45) })} className="p-1 text-slate-400 hover:text-[#0D7366]"><Reply size={13} /></button>
                             {canDelete && <button onClick={() => deleteMsg(m.id)} className="p-1 text-slate-400 hover:text-red-500"><Trash2 size={13} /></button>}
                           </div>
                         )}
@@ -930,9 +928,7 @@ export default function MessagesPage() {
                                 type="button"
                                 onClick={() => toggleReaction(m, em)}
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border ${
-                                  iReacted
-                                    ? 'bg-violet-100 dark:bg-violet-500/25 border-violet-300 text-[#6D4AFF] dark:text-violet-200'
-                                    : 'bg-slate-50 border-slate-200 text-slate-600'
+                                  iReacted ? 'bg-violet-100 border-violet-300 text-[#0D7366]' : 'bg-slate-50 border-slate-200 text-slate-600'
                                 }`}
                               >
                                 <span>{em}</span>
@@ -949,7 +945,6 @@ export default function MessagesPage() {
               <div ref={bottomRef} />
             </div>
 
-            {/* Composer */}
             {(mode === 'group' || activePeer) && (
               <div className="border-t border-slate-100 p-3 space-y-2">
                 {mode === 'group' && (
@@ -958,22 +953,20 @@ export default function MessagesPage() {
                       type="button"
                       onClick={() => setIsAnonymous(!isAnonymous)}
                       className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition-all ${
-                        isAnonymous
-                          ? 'bg-[#6D4AFF] text-white border-[#6D4AFF]'
-                          : 'bg-slate-50 text-slate-600 border-slate-200'
+                        isAnonymous ? 'bg-[#0A2259] text-white border-[#0A2259]' : 'bg-slate-50 text-slate-600 border-slate-200'
                       }`}
                     >
                       <EyeOff size={12} />
-                      {isAnonymous ? 'Anonymous Mode: ON (Identity Hidden)' : 'Send Anonymously'}
+                      {isAnonymous ? 'Anonymous Mode: ON' : 'Send Anonymously'}
                     </button>
                     <span className="text-[10px] text-slate-400">Free photo, voice &amp; material sharing</span>
                   </div>
                 )}
 
                 {replyTo && (
-                  <div className="px-3 py-2 rounded-xl bg-slate-50 border-l-4 border-[#6D4AFF] flex items-center justify-between gap-2 text-xs animate-fs-in">
+                  <div className="px-3 py-2 rounded-xl bg-slate-50 border-l-4 border-[#0D7366] flex items-center justify-between gap-2 text-xs animate-fs-in">
                     <div className="min-w-0">
-                      <span className="font-bold text-[#6D4AFF] block">Replying to {replyTo.senderName}</span>
+                      <span className="font-bold text-[#0D7366] block">Replying to {replyTo.senderName}</span>
                       <span className="text-slate-500 truncate block">{replyTo.preview}</span>
                     </div>
                     <button onClick={() => setReplyTo(null)} className="p-1 text-slate-400"><X size={14} /></button>
@@ -994,10 +987,10 @@ export default function MessagesPage() {
                           key={mat.id}
                           type="button"
                           onClick={() => dispatchPayload({ text: '', materialRef: mat })}
-                          className="w-full text-left p-2 rounded-lg bg-white border border-slate-200 text-xs flex items-center justify-between gap-2 hover:border-[#6D4AFF]"
+                          className="w-full text-left p-2 rounded-lg bg-white border border-slate-200 text-xs flex items-center justify-between gap-2"
                         >
                           <span className="font-semibold truncate">{mat.title}</span>
-                          <span className="text-[10px] text-[#6D4AFF] shrink-0">{mat.courseId}</span>
+                          <span className="text-[10px] text-[#0D7366] shrink-0">{mat.courseId}</span>
                         </button>
                       ))
                     )}
@@ -1031,15 +1024,9 @@ export default function MessagesPage() {
                   </div>
                 ) : (
                   <form onSubmit={sendTextMessage} className="flex items-center gap-1.5">
-                    <button type="button" onClick={() => setShowEmojis(!showEmojis)} className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 shrink-0" aria-label="Emojis">
-                      <Smile size={16} />
-                    </button>
-                    <button type="button" onClick={() => imgInputRef.current?.click()} className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 shrink-0" aria-label="Send Photo">
-                      <ImagePlus size={16} />
-                    </button>
-                    <button type="button" onClick={() => setShowMaterialPicker(!showMaterialPicker)} className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 shrink-0" aria-label="Share Material">
-                      <FileText size={16} />
-                    </button>
+                    <button type="button" onClick={() => setShowEmojis(!showEmojis)} className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 shrink-0" aria-label="Emojis"><Smile size={16} /></button>
+                    <button type="button" onClick={() => imgInputRef.current?.click()} className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 shrink-0" aria-label="Send Photo"><ImagePlus size={16} /></button>
+                    <button type="button" onClick={() => setShowMaterialPicker(!showMaterialPicker)} className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 shrink-0" aria-label="Share Material"><FileText size={16} /></button>
                     <input ref={imgInputRef} type="file" accept="image/*" onChange={handleImagePick} className="hidden" />
 
                     <input
@@ -1051,13 +1038,9 @@ export default function MessagesPage() {
                     />
 
                     {text.trim() ? (
-                      <button type="submit" disabled={sending} className="p-2.5 px-3 rounded-xl bg-[#0A2259] text-white text-xs font-semibold shrink-0 disabled:opacity-50">
-                        <Send size={15} />
-                      </button>
+                      <button type="submit" disabled={sending} className="p-2.5 px-3 rounded-xl bg-[#0A2259] text-white text-xs font-semibold shrink-0 disabled:opacity-50"><Send size={15} /></button>
                     ) : (
-                      <button type="button" onClick={startVoiceRecording} className="p-2.5 px-3 rounded-xl bg-[#0A2259] text-white text-xs font-semibold shrink-0" aria-label="Record Voice">
-                        <Mic size={16} />
-                      </button>
+                      <button type="button" onClick={startVoiceRecording} className="p-2.5 px-3 rounded-xl bg-[#0A2259] text-white text-xs font-semibold shrink-0" aria-label="Record Voice"><Mic size={16} /></button>
                     )}
                   </form>
                 )}
@@ -1066,6 +1049,41 @@ export default function MessagesPage() {
           </Card>
         </div>
       </div>
+
+      {/* Fullscreen Photo Viewer & Download Modal */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 animate-fs-in"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div
+            className="w-full max-w-2xl flex items-center justify-between gap-2 pb-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <a
+              href={previewImage}
+              download={`finspace-photo-${Date.now()}.jpg`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold"
+            >
+              <Download size={14} /> Download Photo
+            </a>
+            <button
+              type="button"
+              onClick={() => setPreviewImage(null)}
+              className="h-9 w-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center"
+              aria-label="Close photo"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <img
+            src={previewImage}
+            alt="Full view"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[82vh] max-w-full rounded-2xl object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </AppShell>
   );
 }
