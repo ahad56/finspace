@@ -28,7 +28,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/lib/firebase-client';
-import { YEAR_SEMESTER_OPTIONS } from '@/lib/academic-options';
+import { YEAR_SEMESTER_OPTIONS, getSemesterLabel } from '@/lib/academic-options';
 
 interface CourseItem {
   id: string;
@@ -41,6 +41,7 @@ interface MaterialRow {
   id: string;
   title: string;
   courseId: string;
+  courseTitle?: string;
   category: string;
   externalUrl: string;
   uploadedByUid?: string;
@@ -77,8 +78,10 @@ function fileToBase64(file: File): Promise<string> {
 export default function MaterialsPage() {
   const { firebaseUser, profile, loading } = useAuth();
   const router = useRouter();
+
+  const [viewSemesterId, setViewSemesterId] = useState(YEAR_SEMESTER_OPTIONS[0].id);
   const [items, setItems] = useState<MaterialRow[]>([]);
-  const [courses, setCourses] = useState<CourseItem[]>([]);
+  const [viewCourses, setViewCourses] = useState<CourseItem[]>([]);
   const [fetching, setFetching] = useState(true);
 
   const [search, setSearch] = useState('');
@@ -86,11 +89,12 @@ export default function MaterialsPage() {
   const [courseFilter, setCourseFilter] = useState('all');
   const [collapsedCourses, setCollapsedCourses] = useState<Record<string, boolean>>({});
 
-  // Publish Form
+  // Publish Form States (Courses loaded dynamically for the selected semesterId!)
   const [title, setTitle] = useState('');
-  const [courseId, setCourseId] = useState('');
-  const [customCourseCode, setCustomCourseCode] = useState('');
   const [semesterId, setSemesterId] = useState(YEAR_SEMESTER_OPTIONS[0].id);
+  const [formCourses, setFormCourses] = useState<CourseItem[]>([]);
+  const [formCoursesLoading, setFormCoursesLoading] = useState(false);
+  const [selectedCourseDocId, setSelectedCourseDocId] = useState('');
   const [category, setCategory] = useState('lecture_note');
   const [url, setUrl] = useState('');
   const [aiSourceMode, setAiSourceMode] = useState<'url' | 'file' | 'text'>('url');
@@ -105,14 +109,25 @@ export default function MaterialsPage() {
     isAdmin ||
     (profile?.role === 'shareholder' && profile.permissions?.includes('materials.upload'));
 
-  const load = useCallback(async () => {
-    if (!profile?.currentSemesterId) return;
+  // Set initial viewing/form semester from user profile
+  useEffect(() => {
+    if (!profile) return;
+    const initialSem =
+      profile.currentSemesterId && profile.currentSemesterId !== 'ADMIN'
+        ? profile.currentSemesterId
+        : YEAR_SEMESTER_OPTIONS[0].id;
+    setViewSemesterId(initialSem);
+    setSemesterId(initialSem);
+  }, [profile]);
+
+  // Load Materials + Courses for the currently viewed Year & Semester
+  const loadViewData = useCallback(async () => {
+    if (!profile || profile.status !== 'active' || !viewSemesterId) return;
     setFetching(true);
     try {
-      const sem = profile.currentSemesterId;
       const [mSnap, cSnap] = await Promise.allSettled([
-        getDocs(query(collection(db, 'materials'), where('semesterId', '==', sem))),
-        getDocs(query(collection(db, 'courses'), where('semesterId', '==', sem))),
+        getDocs(query(collection(db, 'materials'), where('semesterId', '==', viewSemesterId))),
+        getDocs(query(collection(db, 'courses'), where('semesterId', '==', viewSemesterId))),
       ]);
 
       if (mSnap.status === 'fulfilled') {
@@ -129,23 +144,40 @@ export default function MaterialsPage() {
           id: d.id,
           ...(d.data() as Omit<CourseItem, 'id'>),
         }));
-        setCourses(cList);
-        if (cList[0]) setCourseId((prev) => prev || cList[0].code);
+        setViewCourses(cList);
       }
+      setCourseFilter('all');
     } finally {
       setFetching(false);
     }
-  }, [profile]);
+  }, [profile, viewSemesterId]);
 
   useEffect(() => {
     if (!loading && !firebaseUser) router.replace('/login');
-    if (profile?.status === 'active') {
-      if (profile.currentSemesterId && profile.currentSemesterId !== 'ADMIN') {
-        setSemesterId(profile.currentSemesterId);
+    if (profile?.status === 'active') loadViewData();
+  }, [loading, firebaseUser, profile, router, loadViewData]);
+
+  // Dynamically load existing courses whenever Publish Form's Year & Semester changes!
+  useEffect(() => {
+    if (!canUpload || !semesterId) return;
+    (async () => {
+      setFormCoursesLoading(true);
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'courses'), where('semesterId', '==', semesterId))
+        );
+        const list = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<CourseItem, 'id'>),
+        }));
+        list.sort((a, b) => a.title.localeCompare(b.title));
+        setFormCourses(list);
+        setSelectedCourseDocId(list[0]?.id ?? '');
+      } finally {
+        setFormCoursesLoading(false);
       }
-      load();
-    }
-  }, [loading, firebaseUser, profile, router, load]);
+    })();
+  }, [canUpload, semesterId]);
 
   const indexMaterialForAi = async (
     materialId: string,
@@ -168,12 +200,12 @@ export default function MaterialsPage() {
     if (!firebaseUser || !profile) return;
     setMsg(null);
 
-    const finalCourseCode = (courseId === '__CUSTOM__' ? customCourseCode : courseId || customCourseCode)
-      .trim()
-      .toUpperCase();
-
-    if (!finalCourseCode) {
-      setMsg({ ok: false, text: 'Please select or enter a Course Code.' });
+    const chosenCourse = formCourses.find((c) => c.id === selectedCourseDocId);
+    if (!chosenCourse) {
+      setMsg({
+        ok: false,
+        text: 'Please select an existing course. Add courses in FinSpace Admin if none exist for this semester.',
+      });
       return;
     }
 
@@ -189,7 +221,9 @@ export default function MaterialsPage() {
     try {
       const docRef = await addDoc(collection(db, 'materials'), {
         title: title.trim(),
-        courseId: finalCourseCode,
+        courseId: chosenCourse.code.trim().toUpperCase(),
+        courseDocId: chosenCourse.id,
+        courseTitle: chosenCourse.title,
         category,
         externalUrl: url.trim() || 'https://finspace-seven.vercel.app/materials',
         semesterId,
@@ -207,24 +241,35 @@ export default function MaterialsPage() {
             fileBase64: b64,
             mimeType: selectedFile.type || 'application/pdf',
           });
-          setMsg({ ok: true, text: `Published & Indexed ${idxRes.pageCount} page(s) for FinSpace AI!` });
+          setMsg({
+            ok: true,
+            text: `Saved under "${chosenCourse.title}" & Indexed ${idxRes.pageCount} page(s) for AI!`,
+          });
         } else if (aiSourceMode === 'text' && pastedText.trim()) {
           const idxRes = await indexMaterialForAi(docRef.id, {
             sourceMode: 'text',
             rawText: pastedText,
           });
-          setMsg({ ok: true, text: `Published & Indexed ${idxRes.pageCount} section(s) for FinSpace AI!` });
+          setMsg({
+            ok: true,
+            text: `Saved under "${chosenCourse.title}" & Indexed ${idxRes.pageCount} section(s) for AI!`,
+          });
         } else if (aiSourceMode === 'url' && url.trim()) {
           const idxRes = await indexMaterialForAi(docRef.id, {
             sourceMode: 'url',
             url: url.trim(),
           });
-          setMsg({ ok: true, text: `Published & Auto-Extracted ${idxRes.pageCount} page(s) from link!` });
+          setMsg({
+            ok: true,
+            text: `Saved under "${chosenCourse.title}" & Auto-Extracted ${idxRes.pageCount} page(s)!`,
+          });
         }
       } catch (idxErr: unknown) {
         setMsg({
           ok: false,
-          text: `Material saved, but AI extraction failed: ${idxErr instanceof Error ? idxErr.message : 'Unknown error'}`,
+          text: `Material saved under "${chosenCourse.title}", but AI extraction failed: ${
+            idxErr instanceof Error ? idxErr.message : 'Unknown error'
+          }`,
         });
       }
 
@@ -232,7 +277,12 @@ export default function MaterialsPage() {
       setUrl('');
       setSelectedFile(null);
       setPastedText('');
-      await load();
+
+      if (viewSemesterId !== semesterId) {
+        setViewSemesterId(semesterId);
+      } else {
+        await loadViewData();
+      }
     } catch (err: unknown) {
       setMsg({ ok: false, text: err instanceof Error ? err.message : 'Upload failed' });
     } finally {
@@ -246,10 +296,10 @@ export default function MaterialsPage() {
     try {
       const idxRes = await indexMaterialForAi(m.id, { sourceMode: 'url', url: m.externalUrl });
       setMsg({ ok: true, text: `"${m.title}" indexed (${idxRes.pageCount} pages) for FinSpace AI!` });
-      await load();
+      await loadViewData();
     } catch (err: unknown) {
       setMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not extract from link.' });
-      await load();
+      await loadViewData();
     } finally {
       setIndexingId(null);
     }
@@ -264,16 +314,14 @@ export default function MaterialsPage() {
     }
   };
 
-  // Map Course Code -> Course Info
   const courseMap = useMemo(() => {
     const map: Record<string, CourseItem> = {};
-    courses.forEach((c) => {
+    viewCourses.forEach((c) => {
       map[c.code.toUpperCase()] = c;
     });
     return map;
-  }, [courses]);
+  }, [viewCourses]);
 
-  // Distinct Course Codes across materials + courses
   const availableCourseCodes = useMemo(() => {
     const set = new Set<string>();
     items.forEach((i) => set.add(i.courseId.toUpperCase()));
@@ -282,17 +330,16 @@ export default function MaterialsPage() {
 
   const filtered = items.filter((i) => {
     const cCode = i.courseId.toUpperCase();
-    const cInfo = courseMap[cCode];
+    const cTitle = courseMap[cCode]?.title || i.courseTitle || '';
     const matchesSearch =
       i.title.toLowerCase().includes(search.toLowerCase()) ||
       cCode.toLowerCase().includes(search.toLowerCase()) ||
-      (cInfo?.title.toLowerCase().includes(search.toLowerCase()) ?? false);
+      cTitle.toLowerCase().includes(search.toLowerCase());
     const matchesCat = catFilter === 'all' || i.category === catFilter;
     const matchesCourse = courseFilter === 'all' || cCode === courseFilter;
     return matchesSearch && matchesCat && matchesCourse;
   });
 
-  // Group filtered materials cleanly by Course Code
   const groupedByCourse = useMemo(() => {
     const groups: Record<string, MaterialRow[]> = {};
     filtered.forEach((m) => {
@@ -306,7 +353,25 @@ export default function MaterialsPage() {
   return (
     <AppShell title="Materials Library">
       <div className="space-y-5">
-        {/* Publish Material Card (Admin & Authorized Shareholders) */}
+        {/* Admin Semester Switcher (So Admin can view/manage ANY semester's courses & materials) */}
+        {isAdmin && (
+          <Card className="p-3.5 flex flex-wrap items-center justify-between gap-2.5 bg-[#E6F4F1] dark:bg-[#0D211E] border-[#0D7366]/25">
+            <span className="text-xs font-bold text-[#0D7366]">
+              Viewing Year &amp; Semester:
+            </span>
+            <select
+              value={viewSemesterId}
+              onChange={(e) => setViewSemesterId(e.target.value)}
+              className="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-xl"
+            >
+              {YEAR_SEMESTER_OPTIONS.map((y) => (
+                <option key={y.id} value={y.id}>{y.label}</option>
+              ))}
+            </select>
+          </Card>
+        )}
+
+        {/* Publish Material Card (Shows Existing Courses Dynamically for Chosen Semester) */}
         {canUpload && (
           <Card className="overflow-hidden">
             <div className="bg-[#0A2259] px-4 sm:px-5 py-3 text-white flex items-center justify-between">
@@ -314,52 +379,67 @@ export default function MaterialsPage() {
                 <Upload size={16} />
                 <h2 className="text-sm font-bold">Publish Study Material &amp; Index for AI</h2>
               </div>
-              <Badge variant="active">LIBRARY UPLOAD</Badge>
+              <Badge variant="active">EXISTING COURSES ONLY</Badge>
             </div>
 
             <form onSubmit={handlePublish} className="p-4 sm:p-5 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Year &amp; Semester
+                  </label>
+                  <select
+                    value={semesterId}
+                    onChange={(e) => setSemesterId(e.target.value)}
+                    disabled={!isAdmin && profile?.role === 'shareholder' && !profile?.assignedSemesterIds?.length}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    {YEAR_SEMESTER_OPTIONS.map((y) => (
+                      <option key={y.id} value={y.id}>{y.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Select Existing Course
+                  </label>
+                  <select
+                    required
+                    value={selectedCourseDocId}
+                    onChange={(e) => setSelectedCourseDocId(e.target.value)}
+                    disabled={formCoursesLoading || formCourses.length === 0}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl disabled:opacity-60"
+                  >
+                    {formCoursesLoading ? (
+                      <option value="">Loading courses...</option>
+                    ) : formCourses.length === 0 ? (
+                      <option value="">No courses added for this semester yet</option>
+                    ) : (
+                      formCourses.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.title} ({c.code})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              {formCourses.length === 0 && !formCoursesLoading && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                  No existing courses found for <strong>{getSemesterLabel(semesterId)}</strong>. Add courses in <strong>FinSpace Admin → Courses &amp; Academics</strong> first.
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <input
                   required
-                  placeholder="Material Title"
+                  placeholder="Material Title (e.g. Chapter 3 Lecture Notes)"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
                 />
-
-                <select
-                  value={courseId || '__CUSTOM__'}
-                  onChange={(e) => setCourseId(e.target.value)}
-                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                >
-                  {courses.map((c) => (
-                    <option key={c.id} value={c.code}>
-                      {c.code} — {c.title}
-                    </option>
-                  ))}
-                  <option value="__CUSTOM__">+ Custom Course Code</option>
-                </select>
-
-                {(courseId === '__CUSTOM__' || courses.length === 0) && (
-                  <input
-                    required
-                    placeholder="Course Code (e.g. FIN-101)"
-                    value={customCourseCode}
-                    onChange={(e) => setCustomCourseCode(e.target.value)}
-                    className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                )}
-
-                <select
-                  value={semesterId}
-                  onChange={(e) => setSemesterId(e.target.value)}
-                  className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                >
-                  {YEAR_SEMESTER_OPTIONS.map((y) => (
-                    <option key={y.id} value={y.id}>{y.label}</option>
-                  ))}
-                </select>
-
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
@@ -442,8 +522,8 @@ export default function MaterialsPage() {
               )}
 
               <button
-                disabled={busy}
-                className="px-4 py-2 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold disabled:opacity-60"
+                disabled={busy || formCourses.length === 0 || !selectedCourseDocId}
+                className="px-4 py-2 rounded-xl bg-[#0A2259] hover:bg-[#11327A] text-white text-xs font-semibold disabled:opacity-50"
               >
                 {busy ? 'Publishing & Indexing...' : 'Publish & Index Material'}
               </button>
@@ -457,7 +537,7 @@ export default function MaterialsPage() {
             <div className="relative flex-1 max-w-md">
               <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
               <input
-                placeholder="Search material title, course code or name..."
+                placeholder="Search material title or course name..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
@@ -491,6 +571,7 @@ export default function MaterialsPage() {
               </button>
               {availableCourseCodes.map((code) => {
                 const count = items.filter((i) => i.courseId.toUpperCase() === code).length;
+                const courseTitle = courseMap[code]?.title || code;
                 const active = courseFilter === code;
                 return (
                   <button
@@ -503,7 +584,7 @@ export default function MaterialsPage() {
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#0D7366]/50'
                     }`}
                   >
-                    {code} ({count})
+                    {courseTitle} ({count})
                   </button>
                 );
               })}
@@ -522,19 +603,20 @@ export default function MaterialsPage() {
             <EmptyState
               icon={<FolderOpen size={20} />}
               title="No materials found"
-              description="Notes, slides, and question banks organized by course will appear here."
+              description={`No study materials uploaded yet for ${getSemesterLabel(viewSemesterId)}.`}
             />
           </Card>
         ) : (
           <div className="space-y-4">
             {groupedByCourse.map(([code, courseMaterials]) => {
               const courseInfo = courseMap[code];
+              const displayTitle =
+                courseInfo?.title || courseMaterials[0]?.courseTitle || `${code} Materials`;
               const indexedCount = courseMaterials.filter((m) => m.extractionStatus === 'indexed').length;
               const isCollapsed = collapsedCourses[code] ?? false;
 
               return (
                 <Card key={code} className="overflow-hidden border-[#0D7366]/20 animate-fs-in">
-                  {/* Course Section Header */}
                   <button
                     type="button"
                     onClick={() =>
@@ -552,7 +634,7 @@ export default function MaterialsPage() {
                             {code}
                           </span>
                           <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                            {courseInfo?.title || `${code} Study Materials`}
+                            {displayTitle}
                           </h3>
                         </div>
                         <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 truncate">
@@ -574,7 +656,6 @@ export default function MaterialsPage() {
                     </div>
                   </button>
 
-                  {/* Materials Grid Inside This Course */}
                   {!isCollapsed && (
                     <div className="p-3.5 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
                       {courseMaterials.map((m) => {
