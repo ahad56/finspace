@@ -214,6 +214,7 @@ export default function DashboardPage() {
           </p>
         </section>
 
+        {/* Hero Section: FinSpace AI Study Assistant + Filled Colored Question Analyzer Card */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 animate-fs-stagger-1">
           <div className="lg:col-span-7 bg-[#0A2259] text-white rounded-2xl p-5 sm:p-6 relative overflow-hidden shadow-md">
             <div className="relative z-10 space-y-3">
@@ -235,25 +236,25 @@ export default function DashboardPage() {
           </div>
 
           <Link href="/question-analyzer" className="lg:col-span-5 group">
-            <Card hover className="h-full p-5 flex flex-col justify-between space-y-3 border-2 border-[#0D7366]/25">
+            <div className="h-full p-5 rounded-2xl bg-[#E4F3F0] dark:bg-[#0F2723] border-2 border-[#0D7366]/35 shadow-sm flex flex-col justify-between space-y-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
               <div className="flex items-start justify-between gap-2">
-                <div className="h-11 w-11 rounded-2xl bg-[#0D7366]/10 text-[#0D7366] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                <div className="h-11 w-11 rounded-2xl bg-[#0D7366] text-white flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-sm">
                   <FileSearch size={22} />
                 </div>
                 <Badge variant="active">NEW AI</Badge>
               </div>
               <div className="space-y-1">
-                <h3 className="text-base sm:text-lg font-extrabold text-slate-900 group-hover:text-[#0D7366] transition-colors">
+                <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white group-hover:text-[#0D7366] dark:group-hover:text-teal-300 transition-colors">
                   Question Analyzer
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   Analyze your study materials and discover the most important exam questions with AI.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0D7366]">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0D7366] dark:text-teal-300">
                 Analyze Materials <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform" />
               </span>
-            </Card>
+            </div>
           </Link>
         </section>
 
