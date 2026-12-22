@@ -164,8 +164,14 @@ export default function DashboardPage() {
 
   const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
   const todayClasses = allRoutines.filter((s) => s.day === todayName);
-  const tourMonthPct = monthExpected > 0 ? Math.min(100, Math.round((monthPaid / monthExpected) * 100)) : totalPaid > 0 && totalDue === 0 ? 100 : 0;
-  const headlinePct = hasAttendance ? attendancePct : tourMonthPct;
+  const overallObligation = totalPaid + totalDue;
+  const tourPct =
+    monthExpected > 0
+      ? Math.min(100, Math.round((monthPaid / monthExpected) * 100))
+      : overallObligation > 0
+      ? Math.min(100, Math.round((totalPaid / overallObligation) * 100))
+      : 0;
+  const headlinePct = hasAttendance ? attendancePct : tourPct;
   const ringR = 26;
   const ringC = 2 * Math.PI * ringR;
   const ringOffset = ringC - (headlinePct / 100) * ringC;
@@ -208,7 +214,6 @@ export default function DashboardPage() {
           </p>
         </section>
 
-        {/* Hero Section: FinSpace AI Study Partner + New Question Analyzer Card */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 animate-fs-stagger-1">
           <div className="lg:col-span-7 bg-[#0A2259] text-white rounded-2xl p-5 sm:p-6 relative overflow-hidden shadow-md">
             <div className="relative z-10 space-y-3">
@@ -216,53 +221,52 @@ export default function DashboardPage() {
                 <Bot size={13} /> FINSPACE AI STUDY ASSISTANT
               </span>
               <h3 className="text-2xl sm:text-3xl font-extrabold tracking-[-0.025em] leading-[1.15]">
-                Meet Your <span className="italic font-semibold text-violet-200 underline decoration-white/30 underline-offset-4">AI Study Partner</span>
+                Meet Your <span className="italic font-semibold text-teal-100 underline decoration-white/30 underline-offset-4">AI Study Partner</span>
               </h3>
               <p className="text-xs sm:text-sm text-white/85 leading-relaxed max-w-md">
                 Simple Bangla stories, exam-ready English scripts, math graphs &amp; interactive labs.
               </p>
               <Link href="/ai-assistant" className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white text-slate-900 hover:bg-slate-100 text-xs sm:text-sm font-bold shadow-sm transition-all active:scale-95">
-                <Sparkles size={14} className="text-[#6D4AFF]" />
-                <span>Open AI Study Assistant</span>
+                <Sparkles size={14} className="text-[#0D7366]" />
+                <span>Open FinSpace AI</span>
                 <ArrowRight size={14} />
               </Link>
             </div>
           </div>
 
           <Link href="/question-analyzer" className="lg:col-span-5 group">
-            <Card hover className="h-full p-5 flex flex-col justify-between space-y-3 border-2 border-[#6D4AFF]/25">
+            <Card hover className="h-full p-5 flex flex-col justify-between space-y-3 border-2 border-[#0D7366]/25">
               <div className="flex items-start justify-between gap-2">
-                <div className="h-11 w-11 rounded-2xl bg-[#6D4AFF]/12 text-[#6D4AFF] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                <div className="h-11 w-11 rounded-2xl bg-[#0D7366]/10 text-[#0D7366] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
                   <FileSearch size={22} />
                 </div>
                 <Badge variant="active">NEW AI</Badge>
               </div>
               <div className="space-y-1">
-                <h3 className="text-base sm:text-lg font-extrabold text-slate-900 group-hover:text-[#6D4AFF] transition-colors">
+                <h3 className="text-base sm:text-lg font-extrabold text-slate-900 group-hover:text-[#0D7366] transition-colors">
                   Question Analyzer
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
                   Analyze your study materials and discover the most important exam questions with AI.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#6D4AFF]">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0D7366]">
                 Analyze Materials <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform" />
               </span>
             </Card>
           </Link>
         </section>
 
-        {/* Your Progress */}
         <section className="space-y-2.5 animate-fs-stagger-2">
           <div className="flex items-center justify-between px-0.5">
             <h3 className="text-sm font-bold text-slate-900">Your Progress</h3>
-            <Link href="/tour-fund" className="text-xs font-semibold text-[#0B5ED7] hover:underline">This Semester ▾</Link>
+            <Link href="/tour-fund" className="text-xs font-semibold text-[#0D7366] hover:underline">This Semester ▾</Link>
           </div>
           <Card className="p-4 flex items-center gap-4">
             <div className="relative h-16 w-16 shrink-0 flex items-center justify-center">
               <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
                 <circle cx="32" cy="32" r={ringR} fill="none" stroke="currentColor" className="text-slate-200 dark:text-white/10" strokeWidth="6" />
-                <circle cx="32" cy="32" r={ringR} fill="none" stroke="#6D4AFF" strokeWidth="6" strokeLinecap="round" strokeDasharray={ringC} strokeDashoffset={ringOffset} className="transition-all duration-700 ease-out" />
+                <circle cx="32" cy="32" r={ringR} fill="none" stroke="#0D7366" strokeWidth="6" strokeLinecap="round" strokeDasharray={ringC} strokeDashoffset={ringOffset} className="transition-all duration-700 ease-out" />
               </svg>
               <span className="absolute text-xs font-extrabold text-slate-900 tabular-nums">{headlinePct}%</span>
             </div>
@@ -271,18 +275,17 @@ export default function DashboardPage() {
                 <p className="text-sm font-bold text-slate-900">Overall Progress</p>
                 <p className="text-xs text-slate-500 truncate tabular-nums">{courseCount} courses • Paid ৳{totalPaid.toLocaleString()} • Due ৳{totalDue.toLocaleString()}</p>
               </div>
-              <ProgressBar value={hasAttendance ? attendancePct : monthPaid} max={hasAttendance ? 100 : Math.max(1, monthExpected || totalPaid || 1)} />
+              <ProgressBar value={headlinePct} max={100} />
             </div>
           </Card>
         </section>
 
-        {/* 2x2 Feature Grid */}
         <section className="grid grid-cols-2 gap-2.5 sm:gap-3 animate-fs-stagger-2">
           {GRID_SHORTCUTS.map((item) => (
             <Link key={item.href} href={item.href} className="group">
               <Card hover className="p-3 sm:p-3.5 flex items-center justify-between gap-2 h-full">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="h-9 w-9 rounded-xl bg-slate-100 text-[#0B5ED7] flex items-center justify-center shrink-0">{item.icon}</div>
+                  <div className="h-9 w-9 rounded-xl bg-slate-100 text-[#0D7366] flex items-center justify-center shrink-0">{item.icon}</div>
                   <div className="min-w-0">
                     <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">{item.title}</p>
                     <p className="text-[10px] sm:text-[11px] text-slate-500 truncate tabular-nums">{item.sub}</p>
@@ -294,12 +297,11 @@ export default function DashboardPage() {
           ))}
         </section>
 
-        {/* Side-by-Side Bottom Cards */}
         <section className="grid grid-cols-1 md:grid-cols-2 gap-3.5 animate-fs-stagger-3">
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">Recent Files</h3>
-              <Link href="/materials" className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#0B5ED7] hover:underline">View All <ArrowRight size={12} /></Link>
+              <Link href="/materials" className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#0D7366] hover:underline">View All <ArrowRight size={12} /></Link>
             </div>
             {fetching ? <div className="space-y-2"><Skeleton className="h-10" /><Skeleton className="h-10" /></div> : recentMaterials.length === 0 ? (
               <EmptyState icon={<FileText size={16} />} title="No files yet" description="Materials uploaded for your semester appear here." />
@@ -308,7 +310,7 @@ export default function DashboardPage() {
                 {recentMaterials.slice(0, 3).map((m) => (
                   <a key={m.id} href={m.externalUrl} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-2.5 p-2 rounded-xl hover:bg-slate-50 transition-colors">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="h-8 w-8 rounded-lg bg-slate-100 text-[#0B5ED7] flex items-center justify-center shrink-0"><FileText size={15} /></div>
+                      <div className="h-8 w-8 rounded-lg bg-slate-100 text-[#0D7366] flex items-center justify-center shrink-0"><FileText size={15} /></div>
                       <div className="min-w-0"><p className="text-xs font-bold text-slate-900 truncate">{m.title}</p><p className="text-[10px] text-slate-500 truncate">{m.courseId}</p></div>
                     </div>
                     <ExternalLink size={13} className="text-slate-400 shrink-0" />
@@ -321,14 +323,14 @@ export default function DashboardPage() {
           <Card className="p-4 flex flex-col justify-between space-y-3">
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900 inline-flex items-center gap-1.5"><Calendar size={15} className="text-[#0B5ED7]" /> Today&apos;s Tasks</h3>
-                <Link href="/workspace" className="text-[11px] font-semibold text-[#0B5ED7] hover:underline">Workspace →</Link>
+                <h3 className="text-sm font-bold text-slate-900 inline-flex items-center gap-1.5"><Calendar size={15} className="text-[#0D7366]" /> Today&apos;s Tasks</h3>
+                <Link href="/workspace" className="text-[11px] font-semibold text-[#0D7366] hover:underline">Workspace →</Link>
               </div>
               {tasks.length > 0 ? (
                 <div className="space-y-2">
                   {tasks.map((t) => (
                     <Link key={t.id} href="/workspace" className="flex items-center gap-2 text-xs text-slate-700 hover:text-slate-900">
-                      {t.done ? <CheckSquare size={14} className="text-[#6D4AFF] shrink-0" /> : <Square size={14} className="text-slate-400 shrink-0" />}
+                      {t.done ? <CheckSquare size={14} className="text-[#0D7366] shrink-0" /> : <Square size={14} className="text-slate-400 shrink-0" />}
                       <span className={`truncate ${t.done ? 'line-through text-slate-400' : ''}`}>{t.title}</span>
                     </Link>
                   ))}
@@ -338,7 +340,7 @@ export default function DashboardPage() {
                   {todayClasses.slice(0, 3).map((c) => (
                     <div key={c.id} className="flex items-center justify-between text-xs p-2 rounded-lg bg-slate-50">
                       <span className="font-semibold text-slate-800 truncate">{c.courseName}</span>
-                      <span className="text-[11px] text-[#0B5ED7] tabular-nums shrink-0">{c.startTime}</span>
+                      <span className="text-[11px] text-[#0D7366] tabular-nums shrink-0">{c.startTime}</span>
                     </div>
                   ))}
                 </div>
@@ -346,9 +348,9 @@ export default function DashboardPage() {
                 <p className="text-xs text-slate-500">Add study goals in Workspace or check your Class Routine.</p>
               )}
             </div>
-            <Link href="/exams" className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 hover:border-[#6D4AFF]/40 transition-colors">
+            <Link href="/exams" className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 hover:border-[#0D7366]/40 transition-colors">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-8 w-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-[#0B5ED7] shrink-0"><Bell size={14} /></div>
+                <div className="h-8 w-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-[#0D7366] shrink-0"><Bell size={14} /></div>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-900">Exam Reminder</p>
                   <p className="text-[10px] text-slate-500 truncate">{nextExam ? `${nextExam.courseCode} (${nextExam.examType}) — ${nextExam.date}` : 'View examination schedule'}</p>
@@ -362,15 +364,15 @@ export default function DashboardPage() {
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fs-stagger-4">
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2"><TrendingUp size={16} className="text-[#0B5ED7]" /><h3 className="text-sm font-bold text-[#0A2259]">Weekly Class Overview</h3></div>
-              <Link href="/routine" className="text-xs font-semibold text-[#0B5ED7] hover:underline">Full Routine →</Link>
+              <div className="flex items-center gap-2"><TrendingUp size={16} className="text-[#0D7366]" /><h3 className="text-sm font-bold text-[#0A2259]">Weekly Class Overview</h3></div>
+              <Link href="/routine" className="text-xs font-semibold text-[#0D7366] hover:underline">Full Routine →</Link>
             </div>
             <BarMiniChart bars={weeklyBars} />
           </Card>
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#0A2259]">Tour Contribution Trend</h3>
-              <Link href="/tour-fund" className="text-xs font-semibold text-[#0B5ED7] hover:underline">Tour Ledger →</Link>
+              <Link href="/tour-fund" className="text-xs font-semibold text-[#0D7366] hover:underline">Tour Ledger →</Link>
             </div>
             <TrendAreaChart points={trendPoints} />
           </Card>
@@ -380,8 +382,8 @@ export default function DashboardPage() {
           <CollapsibleSection title="More Academic & Personal Tools" subtitle="Courses, Notices, Assignments, Exams, CGPA Calculator, Attendance, Workspace & Help">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
               {SECONDARY_TOOLS.map((item) => (
-                <Link key={item.href} href={item.href} className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50/90 border border-slate-200/80 hover:border-[#0B5ED7]/50 transition-all">
-                  <div className="p-2 rounded-lg bg-white border border-slate-200/70 text-[#0B5ED7] shrink-0">{item.icon}</div>
+                <Link key={item.href} href={item.href} className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50/90 border border-slate-200/80 hover:border-[#0D7366]/50 transition-all">
+                  <div className="p-2 rounded-lg bg-white border border-slate-200/70 text-[#0D7366] shrink-0">{item.icon}</div>
                   <div className="min-w-0"><p className="text-xs font-bold text-slate-800 truncate">{item.label}</p><p className="text-[10px] text-slate-500 truncate">{item.desc}</p></div>
                 </Link>
               ))}
