@@ -286,13 +286,26 @@ export default function AdminPage() {
                 {filteredUsers.map((u) => (
                   <div key={u.uid} className="border border-slate-200 rounded-xl p-3.5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-bold text-[#0A2259]">
-                          {u.fullName} <span className="text-xs font-normal text-slate-500">({u.studentId})</span>
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {u.email} • Dept: {u.departmentId} • {getSemesterLabel(u.currentSemesterId)} • Role: {u.role}
-                        </p>
+                      <div className="flex items-center gap-3 min-w-0">
+                        {u.photoURL ? (
+                          <img
+                            src={u.photoURL}
+                            alt={u.fullName}
+                            className="h-10 w-10 rounded-full object-cover border border-slate-200 shrink-0"
+                          />
+                        ) : (
+                          <span className="h-10 w-10 rounded-full bg-[#0A2259] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                            {u.fullName.slice(0, 2).toUpperCase()}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#0A2259] truncate">
+                            {u.fullName} <span className="text-xs font-normal text-slate-500">({u.studentId})</span>
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {u.email} • Dept: {u.departmentId} • {getSemesterLabel(u.currentSemesterId)} • Role: {u.role}
+                          </p>
+                        </div>
                       </div>
                       <Badge variant={u.status as BadgeVariant}>{u.status.toUpperCase()}</Badge>
                     </div>
@@ -456,7 +469,7 @@ export default function AdminPage() {
                       <input type="email" placeholder="Teacher Email (optional)" value={acTeacherEmail} onChange={(e) => setAcTeacherEmail(e.target.value)} className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
                       <input placeholder="Teacher Phone / Contact (optional)" value={acTeacherPhone} onChange={(e) => setAcTeacherPhone(e.target.value)} className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
                     </div>
-                    <input placeholder="Office Room / Counseling Hours (e.g. Room 402 • Sun/Tue 12–2 PM)" value={acTeacherRoom} onChange={(e) => setAcTeacherRoom(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
+                    <input placeholder="Office Room / Counseling Hours" value={acTeacherRoom} onChange={(e) => setAcTeacherRoom(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
                     <textarea rows={2} placeholder="Syllabus Summary / Chapters (optional)" value={acSyllabus} onChange={(e) => setAcSyllabus(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
                   </div>
                 )}
