@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
         role: u.role,
         departmentId: u.departmentId,
         currentSemesterId: u.currentSemesterId,
+        photoURL: u.photoURL || '',
       }));
 
     return NextResponse.json({ peers });
