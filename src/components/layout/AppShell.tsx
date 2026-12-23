@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut } from 'firebase/auth';
@@ -63,6 +63,32 @@ export function AppShell({ title, children }: { title: string; children: React.R
   const { theme, toggleTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [navigating, setNavigating] = useState(false);
+
+  // Stop top progress bar when route completes
+  useEffect(() => {
+    setNavigating(false);
+  }, [pathname]);
+
+  // Show top progress bar immediately when user taps any internal route link
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      const anchor = (e.target as HTMLElement | null)?.closest('a');
+      if (!anchor) return;
+      const href = anchor.getAttribute('href');
+      if (href && href.startsWith('/') && href !== pathname && !anchor.target) {
+        setNavigating(true);
+      }
+    };
+    document.addEventListener('click', handleClick);
+    return () => document.removeEventListener('click', handleClick);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!navigating) return;
+    const tId = setTimeout(() => setNavigating(false), 7000);
+    return () => clearTimeout(tId);
+  }, [navigating]);
 
   const panelName =
     profile?.role === 'super_admin'
@@ -133,6 +159,13 @@ export function AppShell({ title, children }: { title: string; children: React.R
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden flex bg-[#F8FAFC] text-slate-900">
+      {/* Instant Top Route Progress Bar (Visible on Slow Network Navigation) */}
+      {navigating && (
+        <div className="fixed top-0 inset-x-0 h-1 z-50 bg-teal-500/20 overflow-hidden">
+          <div className="h-full w-1/2 bg-gradient-to-r from-[#0D7366] via-[#14B8A6] to-[#0D7366] animate-fs-sheen" />
+        </div>
+      )}
+
       <aside className={`hidden lg:flex flex-col bg-white border-r border-slate-200/90 transition-all duration-200 sticky top-0 h-screen shrink-0 ${collapsed ? 'w-[74px]' : 'w-64'}`}>
         <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200/80">
           <Link href="/dashboard" className="flex items-center gap-2 overflow-hidden">
@@ -165,7 +198,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
 
         <div className="p-3 border-t border-slate-200/80 space-y-2">
           {!collapsed && profile && (
-            <Link href="/profile" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200/70 hover:border-[#6D4AFF]/40">
+            <Link href="/profile" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200/70 hover:border-[#0D7366]/40">
               {renderAvatar('h-8 w-8', 'text-xs')}
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-slate-800 truncate">{profile.fullName}</p>
@@ -199,7 +232,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
                 className="h-9 w-9 rounded-full border border-slate-200 bg-slate-50 flex items-center justify-center text-amber-500 dark:text-amber-400 active:scale-95 transition-all"
                 aria-label="Toggle Day/Night Mode"
               >
-                {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} className="text-violet-600" />}
+                {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} className="text-[#0D7366]" />}
               </button>
               <button
                 onClick={() => setLang(lang === 'en' ? 'bn' : 'en')}
