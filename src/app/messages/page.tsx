@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   addDoc,
@@ -50,6 +50,7 @@ interface PeerUser {
   role: string;
   departmentId: string;
   currentSemesterId: string;
+  photoURL?: string;
   isAnonAlias?: boolean;
 }
 
@@ -241,10 +242,8 @@ export default function MessagesPage() {
   const [sending, setSending] = useState(false);
   const [errMsg, setErrMsg] = useState('');
 
-  // Fullscreen image viewer
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
-  // Hand Raise States
   const [incomingRaises, setIncomingRaises] = useState<HandRaiseItem[]>([]);
   const [myRaises, setMyRaises] = useState<HandRaiseItem[]>([]);
 
@@ -285,6 +284,14 @@ export default function MessagesPage() {
       }
     })();
   }, [firebaseUser, profile]);
+
+  const peerMap = useMemo(() => {
+    const map: Record<string, PeerUser> = {};
+    peers.forEach((p) => {
+      map[p.uid] = p;
+    });
+    return map;
+  }, [peers]);
 
   const activeRoomId = groupRoom === 'ALL' ? 'ALL' : profile?.currentSemesterId || 'Y1-S1';
 
@@ -450,10 +457,7 @@ export default function MessagesPage() {
     if (!firebaseUser || !profile) return;
     const threadId = [hr.questionSenderUid, hr.helperUid].sort().join('_');
 
-    await updateDoc(doc(db, 'hand_raises', hr.id), {
-      status: 'accepted',
-      threadId,
-    });
+    await updateDoc(doc(db, 'hand_raises', hr.id), { status: 'accepted', threadId });
 
     await addDoc(collection(db, 'dm_messages'), {
       threadId,
@@ -602,6 +606,41 @@ export default function MessagesPage() {
     await deleteDoc(doc(db, col, msgId));
   };
 
+  const renderUserAvatar = (
+    photoURL: string | undefined,
+    fallbackName: string,
+    isAnon = false,
+    sizeClass = 'h-8 w-8'
+  ) => {
+    if (isAnon) {
+      return (
+        <span className={`${sizeClass} rounded-full bg-[#0D7366]/15 text-[#0D7366] flex items-center justify-center shrink-0`}>
+          <EyeOff size={14} />
+        </span>
+      );
+    }
+    if (photoURL) {
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPreviewImage(photoURL);
+          }}
+          className={`${sizeClass} rounded-full overflow-hidden shrink-0 border border-slate-200 dark:border-white/20 focus:outline-none`}
+          title="View profile photo"
+        >
+          <img src={photoURL} alt={fallbackName} className="h-full w-full object-cover" />
+        </button>
+      );
+    }
+    return (
+      <span className={`${sizeClass} rounded-full bg-[#0A2259] text-white text-[11px] font-bold flex items-center justify-center shrink-0`}>
+        {fallbackName.slice(0, 2).toUpperCase()}
+      </span>
+    );
+  };
+
   const pendingIncoming = incomingRaises.filter((r) => r.status === 'pending');
   const acceptedOutgoing = myRaises.filter((r) => r.status === 'accepted');
 
@@ -701,6 +740,7 @@ export default function MessagesPage() {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Peers List with Live Profile Photos */}
           {mode === 'direct' && (
             <Card className={`lg:col-span-4 p-3 space-y-3 h-[68vh] flex flex-col ${activePeer ? 'hidden lg:flex' : 'flex'}`}>
               <div className="relative">
@@ -717,17 +757,15 @@ export default function MessagesPage() {
                   <p className="text-xs text-slate-500 p-4 text-center">No active users found.</p>
                 ) : (
                   filteredPeers.map((p) => (
-                    <button
+                    <div
                       key={p.uid}
                       onClick={() => setActivePeer(p)}
-                      className={`w-full text-left p-3 flex items-center justify-between gap-2 rounded-xl transition-colors ${
+                      className={`w-full text-left p-3 flex items-center justify-between gap-2 rounded-xl transition-colors cursor-pointer ${
                         activePeer?.uid === p.uid ? 'bg-slate-100' : 'hover:bg-slate-50'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="h-8 w-8 rounded-full bg-[#0A2259] text-white text-xs font-bold flex items-center justify-center shrink-0">
-                          {p.fullName.slice(0, 2).toUpperCase()}
-                        </span>
+                        {renderUserAvatar(p.photoURL, p.fullName, false, 'h-9 w-9')}
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-[#0A2259] truncate">{p.fullName}</p>
                           <p className="text-[11px] text-slate-500 truncate">{p.studentId} • {p.currentSemesterId}</p>
@@ -736,20 +774,24 @@ export default function MessagesPage() {
                       <Badge variant={p.role === 'super_admin' ? 'active' : 'inactive'}>
                         {p.role === 'super_admin' ? 'ADMIN' : p.role === 'shareholder' ? 'STAFF' : 'STUDENT'}
                       </Badge>
-                    </button>
+                    </div>
                   ))
                 )}
               </div>
             </Card>
           )}
 
+          {/* Chat Window */}
           <Card className={`${mode === 'direct' ? 'lg:col-span-8' : 'lg:col-span-12'} flex flex-col h-[68vh] overflow-hidden ${mode === 'direct' && !activePeer ? 'hidden lg:flex' : 'flex'}`}>
             <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 {mode === 'direct' && activePeer && (
-                  <button onClick={() => setActivePeer(null)} className="lg:hidden p-1.5 rounded-lg bg-slate-100 text-slate-700">
-                    <ArrowLeft size={16} />
-                  </button>
+                  <>
+                    <button onClick={() => setActivePeer(null)} className="lg:hidden p-1.5 rounded-lg bg-slate-100 text-slate-700">
+                      <ArrowLeft size={16} />
+                    </button>
+                    {renderUserAvatar(activePeer.photoURL, activePeer.fullName, activePeer.isAnonAlias, 'h-8 w-8')}
+                  </>
                 )}
                 <div className="min-w-0">
                   <h2 className="text-sm font-bold text-[#0A2259] truncate">
@@ -784,13 +826,19 @@ export default function MessagesPage() {
                     : '';
                   const reactionEntries = Object.entries(m.reactions ?? {}).filter(([, list]) => list.length > 0);
                   const myRaised = myRaises.find((r) => r.messageId === m.id);
+                  const senderPhoto = m.isAnonymous
+                    ? undefined
+                    : isMine
+                    ? profile?.photoURL
+                    : peerMap[m.senderUid]?.photoURL;
 
                   return (
                     <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} animate-fs-in group`}>
                       <div className="flex items-center gap-1.5 mb-1 px-1">
+                        {!isMine && renderUserAvatar(senderPhoto, m.senderName, Boolean(m.isAnonymous), 'h-5 w-5')}
                         {m.isAnonymous ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0D7366]">
-                            <EyeOff size={11} /> {isMine ? 'You (Anonymous)' : 'Anonymous Member'}
+                            {isMine ? 'You (Anonymous)' : 'Anonymous Member'}
                           </span>
                         ) : (
                           <span className="text-[11px] font-semibold text-slate-600">
@@ -801,6 +849,7 @@ export default function MessagesPage() {
                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600">ADMIN</span>
                         )}
                         <span className="text-[10px] text-slate-400">{timeStr}</span>
+                        {isMine && renderUserAvatar(senderPhoto, m.senderName, Boolean(m.isAnonymous), 'h-5 w-5')}
                       </div>
 
                       <div className="flex items-end gap-1.5 max-w-[88%] sm:max-w-[74%]">
@@ -1050,16 +1099,12 @@ export default function MessagesPage() {
         </div>
       </div>
 
-      {/* Fullscreen Photo Viewer & Download Modal */}
       {previewImage && (
         <div
           className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 animate-fs-in"
           onClick={() => setPreviewImage(null)}
         >
-          <div
-            className="w-full max-w-2xl flex items-center justify-between gap-2 pb-3"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="w-full max-w-2xl flex items-center justify-between gap-2 pb-3" onClick={(e) => e.stopPropagation()}>
             <a
               href={previewImage}
               download={`finspace-photo-${Date.now()}.jpg`}
