@@ -7,8 +7,10 @@ import {
   BarChart3,
   Calendar,
   CheckCircle2,
+  Clock,
   PieChart,
   Receipt,
+  ShieldCheck,
   Sparkles,
   TrendingUp,
   Wallet,
@@ -20,7 +22,6 @@ import {
   EmptyState,
   ProgressBar,
   Skeleton,
-  StatCard,
 } from '@/components/ui/Primitives';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/lib/firebase-client';
@@ -34,6 +35,12 @@ interface PoolSummary {
   availableBalance: number;
 }
 
+function formatMonthLabel(ym: string): string {
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m) return ym;
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
 export default function TourFundPage() {
   const { firebaseUser, profile, loading } = useAuth();
   const router = useRouter();
@@ -44,6 +51,7 @@ export default function TourFundPage() {
   const [errMsg, setErrMsg] = useState('');
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
   const [animPct, setAnimPct] = useState(0);
+  const [animDeposited, setAnimDeposited] = useState(0);
 
   useEffect(() => {
     if (!loading && !firebaseUser) router.replace('/login');
@@ -106,21 +114,22 @@ export default function TourFundPage() {
       ? 100
       : 0;
 
-  // Smooth count-up animation for the Settlement Arc
+  // Smooth count-up animation for Hero Deposited & Settlement %
   useEffect(() => {
     let step = 0;
-    const steps = 26;
+    const steps = 28;
     const timer = setInterval(() => {
       step++;
       const p = Math.min(1, step / steps);
       const eased = 1 - Math.pow(1 - p, 3);
       setAnimPct(Math.round(settledPct * eased));
+      setAnimDeposited(Math.round(totalDeposited * eased));
       if (step >= steps) clearInterval(timer);
     }, 18);
     return () => clearInterval(timer);
-  }, [settledPct]);
+  }, [settledPct, totalDeposited]);
 
-  // Arc Math (180-deg speedometer)
+  // Arc Math
   const arcR = 72;
   const arcLen = Math.PI * arcR;
   const arcOffset = arcLen - (Math.min(100, animPct) / 100) * arcLen;
@@ -136,7 +145,7 @@ export default function TourFundPage() {
   );
   const activeDueDetail = dues.find((d) => d.month === selectedMonth) ?? chronoDues[chronoDues.length - 1];
 
-  // Cumulative Savings Trend Points
+  // Cumulative Savings Trend
   const rawGrowth =
     chronoDues.length > 0
       ? chronoDues.reduce<{ label: string; value: number }[]>((acc, d) => {
@@ -164,7 +173,7 @@ export default function TourFundPage() {
     { label: 'Paid', count: dues.filter((d) => d.status === 'paid').length, color: '#10B981', dot: 'bg-emerald-500' },
     { label: 'Partial', count: dues.filter((d) => d.status === 'partial').length, color: '#F59E0B', dot: 'bg-amber-500' },
     { label: 'Due', count: dues.filter((d) => d.status === 'due').length, color: '#EF4444', dot: 'bg-red-500' },
-    { label: 'Waived', count: dues.filter((d) => d.status === 'waived').length, color: '#6D4AFF', dot: 'bg-[#6D4AFF]' },
+    { label: 'Waived', count: dues.filter((d) => d.status === 'waived').length, color: '#0D7366', dot: 'bg-[#0D7366]' },
   ];
   const totalMonths = Math.max(1, dues.length);
   const donutR = 32;
@@ -180,73 +189,171 @@ export default function TourFundPage() {
           </div>
         )}
 
-        {/* Header */}
-        <Card className="p-4 flex flex-wrap items-center justify-between gap-3 animate-fs-stagger-1">
-          <div className="space-y-0.5">
-            <h2 className="text-sm sm:text-base font-bold text-[#0A2259]">
-              Integrated Student Tour Fund Analytics
-            </h2>
-            <p className="text-xs text-slate-500">
-              ID: <strong className="text-slate-700">{profile?.studentId ?? '—'}</strong> •{' '}
-              {getSemesterLabel(profile?.currentSemesterId)} • Last Payment:{' '}
-              <strong className="text-slate-700">{lastPaymentDate}</strong>
-            </p>
+        {/* 1. Executive Digital Tour Pass Hero Card */}
+        <div className="bg-[#0A2259] text-white rounded-2xl p-5 sm:p-6 shadow-md relative overflow-hidden animate-fs-stagger-1">
+          <div className="relative z-10 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 rounded-lg bg-white/15">
+                  <Wallet size={16} />
+                </span>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-white/80">
+                    FINSPACE TOUR FUND PASS
+                  </p>
+                  <p className="text-xs font-semibold text-white/95">
+                    {profile?.fullName} • ID: {profile?.studentId ?? '—'}
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-bold">
+                <ShieldCheck size={12} /> {totalDue === 0 && totalDeposited > 0 ? 'ALL CLEAR' : `${dues.length} MONTH(S)`}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 tabular-nums">
+              <div className="p-3 rounded-xl bg-white/10 border border-white/10">
+                <p className="text-[10px] uppercase text-white/75 font-semibold">Total Deposited</p>
+                <p className="text-xl sm:text-2xl font-extrabold mt-0.5">৳{animDeposited.toLocaleString()}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-white/10 border border-white/10">
+                <p className="text-[10px] uppercase text-white/75 font-semibold">Total Due</p>
+                <p className="text-xl sm:text-2xl font-extrabold mt-0.5 text-amber-200">৳{totalDue.toLocaleString()}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-white/10 border border-white/10">
+                <p className="text-[10px] uppercase text-white/75 font-semibold">This Month Paid</p>
+                <p className="text-lg sm:text-xl font-bold mt-0.5">
+                  ৳{(currentDue?.paidAmount ?? 0).toLocaleString()}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-white/10 border border-white/10">
+                <p className="text-[10px] uppercase text-white/75 font-semibold">Last Payment</p>
+                <p className="text-sm sm:text-base font-bold mt-1">{lastPaymentDate}</p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-white/85 font-medium">
+                  Overall Settlement Progress ({getSemesterLabel(profile?.currentSemesterId)})
+                </span>
+                <span className="font-extrabold tabular-nums">{animPct}%</span>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-black/25 overflow-hidden relative">
+                <div
+                  className="h-full rounded-full bg-white transition-all duration-700 relative overflow-hidden"
+                  style={{ width: `${animPct}%` }}
+                >
+                  <div className="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-teal-200/50 to-transparent animate-fs-sheen" />
+                </div>
+              </div>
+            </div>
           </div>
-          {currentDue ? (
-            <Badge variant={currentDue.status}>{currentDue.status.toUpperCase()}</Badge>
+        </div>
+
+        {/* 2. Interactive Visual Month-by-Month Payment Tracker (Paid vs Unpaid Clarity) */}
+        <Card className="p-4 sm:p-5 space-y-3.5 animate-fs-stagger-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#0A2259] flex items-center gap-1.5">
+                <Calendar size={16} className="text-[#0D7366]" /> Month-by-Month Payment Status
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Clear breakdown of which months are paid, partial, or still due
+              </p>
+            </div>
+            <Badge variant={currentDue ? currentDue.status : 'inactive'}>
+              {currentDue ? `CURRENT: ${currentDue.status.toUpperCase()}` : 'READ-ONLY LEDGER'}
+            </Badge>
+          </div>
+
+          {fetching ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3"><Skeleton className="h-24" /><Skeleton className="h-24" /><Skeleton className="h-24" /></div>
+          ) : dues.length === 0 ? (
+            <EmptyState
+              icon={<Calendar size={18} />}
+              title="No monthly records assigned yet"
+              description="Monthly Tour Fund targets set by Admin will appear here as interactive cards."
+            />
           ) : (
-            <Badge variant="inactive">NO CURRENT DUE</Badge>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {dues.map((d, idx) => {
+                const isSelected = selectedMonth === d.month;
+                const pct =
+                  d.expectedAmount > 0
+                    ? Math.min(100, Math.round((d.paidAmount / d.expectedAmount) * 100))
+                    : d.paidAmount > 0
+                    ? 100
+                    : 0;
+
+                return (
+                  <button
+                    key={d.dueId}
+                    type="button"
+                    onClick={() => setSelectedMonth(d.month)}
+                    style={{ animationDelay: `${idx * 45}ms` }}
+                    className={`text-left p-3.5 rounded-2xl border transition-all animate-fs-in ${
+                      isSelected
+                        ? 'bg-[#E6F4F1] dark:bg-[#0D211E] border-[#0D7366] shadow-sm'
+                        : 'bg-slate-50/90 border-slate-200/80 hover:border-[#0D7366]/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="text-sm font-extrabold text-slate-900">
+                        {formatMonthLabel(d.month)}
+                      </span>
+                      <Badge variant={d.status}>{d.status.toUpperCase()}</Badge>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] tabular-nums">
+                        <span className="text-slate-500">
+                          Paid: <strong className="text-emerald-600">৳{d.paidAmount.toLocaleString()}</strong> / ৳{d.expectedAmount.toLocaleString()}
+                        </span>
+                        <span className="font-bold text-[#0D7366]">{pct}%</span>
+                      </div>
+
+                      <div className="h-2 w-full rounded-full bg-slate-200/80 dark:bg-white/10 overflow-hidden">
+                        <div
+                          style={{ width: `${pct}%` }}
+                          className={`h-full rounded-full transition-all duration-700 ${
+                            d.status === 'paid'
+                              ? 'bg-emerald-500'
+                              : d.status === 'partial'
+                              ? 'bg-amber-500'
+                              : d.status === 'waived'
+                              ? 'bg-[#0D7366]'
+                              : 'bg-red-500'
+                          }`}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5 tabular-nums">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock size={10} /> Due: {d.dueDate}
+                        </span>
+                        {d.remainingAmount > 0 ? (
+                          <strong className="text-red-500">Remaining: ৳{d.remainingAmount.toLocaleString()}</strong>
+                        ) : (
+                          <strong className="text-emerald-600 inline-flex items-center gap-0.5">
+                            <CheckCircle2 size={10} /> Settled
+                          </strong>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </Card>
 
-        {/* Top 4 KPI Cards */}
-        {fetching ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 animate-fs-stagger-1">
-            <StatCard
-              label="Total Deposited"
-              value={`৳${totalDeposited.toLocaleString()}`}
-              subtext="Verified lifetime total"
-              icon={<Wallet size={18} />}
-              accent="navy"
-            />
-            <StatCard
-              label="Total Due"
-              value={`৳${totalDue.toLocaleString()}`}
-              subtext={totalDue === 0 ? 'All clear' : 'Outstanding balance'}
-              icon={<Receipt size={18} />}
-              accent={totalDue > 0 ? 'danger' : 'success'}
-            />
-            <StatCard
-              label="This Month Paid"
-              value={`৳${(currentDue?.paidAmount ?? 0).toLocaleString()}`}
-              subtext={`Expected: ৳${(currentDue?.expectedAmount ?? 0).toLocaleString()}`}
-              icon={<CheckCircle2 size={18} />}
-              accent="success"
-            />
-            <StatCard
-              label="Month Remaining"
-              value={`৳${(currentDue?.remainingAmount ?? 0).toLocaleString()}`}
-              subtext={`Due Date: ${currentDue?.dueDate ?? '—'}`}
-              icon={<Calendar size={18} />}
-              accent="blue"
-            />
-          </div>
-        )}
-
-        {/* VISUALIZATION SUITE ROW 1: Arc Gauge + Monthly Expected vs Paid Bar Chart */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 animate-fs-stagger-2">
-          {/* Settlement Ratio Arc Gauge */}
+        {/* 3. Animated Charts Row 1: Settlement Arc + Monthly Expected vs Paid Bar Chart */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 animate-fs-stagger-3">
           <Card className="lg:col-span-5 p-5 flex flex-col items-center justify-between space-y-3">
             <div className="w-full flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A2259]">
-                <Sparkles size={14} className="text-[#6D4AFF]" /> Settlement Ratio
+                <Sparkles size={14} className="text-[#0D7366]" /> Settlement Meter
               </span>
               <Badge variant={totalDue === 0 ? 'paid' : 'partial'}>
                 {totalDue === 0 ? '100% SETTLED' : 'IN PROGRESS'}
@@ -256,8 +363,8 @@ export default function TourFundPage() {
             <div className="relative w-full max-w-[220px] pt-2">
               <svg viewBox="0 0 200 116" className="w-full overflow-visible">
                 <defs>
-                  <linearGradient id="tourArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#6D4AFF" />
+                  <linearGradient id="tourTealArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#0D7366" />
                     <stop offset="100%" stopColor="#10B981" />
                   </linearGradient>
                 </defs>
@@ -272,13 +379,13 @@ export default function TourFundPage() {
                 <path
                   d="M 28 100 A 72 72 0 0 1 172 100"
                   fill="none"
-                  stroke="url(#tourArcGrad)"
+                  stroke="url(#tourTealArcGrad)"
                   strokeWidth="12"
                   strokeLinecap="round"
                   strokeDasharray={arcLen}
                   strokeDashoffset={arcOffset}
                 />
-                <circle cx={dotX} cy={dotY} r="5.5" fill="#FFFFFF" stroke="#10B981" strokeWidth="3" />
+                <circle cx={dotX} cy={dotY} r="5.5" fill="#FFFFFF" stroke="#0D7366" strokeWidth="3" />
               </svg>
               <div className="absolute inset-x-0 bottom-2 text-center">
                 <p className="text-3xl font-extrabold text-slate-900 tabular-nums">{animPct}%</p>
@@ -291,7 +398,7 @@ export default function TourFundPage() {
                 <ProgressBar
                   value={currentDue.paidAmount}
                   max={currentDue.expectedAmount}
-                  label={`Current Month (${currentMonth})`}
+                  label={`Current Month (${formatMonthLabel(currentMonth)})`}
                 />
               </div>
             ) : (
@@ -308,11 +415,10 @@ export default function TourFundPage() {
             )}
           </Card>
 
-          {/* Monthly Expected vs Paid Grouped Bar Chart */}
           <Card className="lg:col-span-7 p-5 flex flex-col justify-between space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <BarChart3 size={16} className="text-[#6D4AFF]" />
+                <BarChart3 size={16} className="text-[#0D7366]" />
                 <h3 className="text-sm font-bold text-[#0A2259]">Monthly Expected vs Paid</h3>
               </div>
               <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-500">
@@ -320,7 +426,7 @@ export default function TourFundPage() {
                   <span className="w-2 h-2 rounded-sm bg-slate-300 dark:bg-white/25" /> Expected
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-sm bg-[#6D4AFF]" /> Paid
+                  <span className="w-2 h-2 rounded-sm bg-[#0D7366]" /> Paid
                 </span>
               </div>
             </div>
@@ -358,13 +464,13 @@ export default function TourFundPage() {
                                 ? 'bg-emerald-500'
                                 : d.status === 'partial'
                                 ? 'bg-amber-500'
-                                : 'bg-[#6D4AFF]'
+                                : 'bg-[#0D7366]'
                             }`}
                           />
                         </div>
                         <span
                           className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
-                            isSel ? 'bg-[#0A2259] text-white' : 'text-slate-500'
+                            isSel ? 'bg-[#0D7366] text-white' : 'text-slate-500'
                           }`}
                         >
                           {d.month.slice(2)}
@@ -376,7 +482,7 @@ export default function TourFundPage() {
 
                 {activeDueDetail && (
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-                    <span className="font-bold text-[#0A2259]">{activeDueDetail.month}</span>
+                    <span className="font-bold text-[#0A2259]">{formatMonthLabel(activeDueDetail.month)}</span>
                     <div className="flex flex-wrap items-center gap-3">
                       <span className="text-slate-500">Expected: <strong>৳{activeDueDetail.expectedAmount.toLocaleString()}</strong></span>
                       <span className="text-emerald-600">Paid: <strong>৳{activeDueDetail.paidAmount.toLocaleString()}</strong></span>
@@ -389,9 +495,8 @@ export default function TourFundPage() {
           </Card>
         </div>
 
-        {/* VISUALIZATION SUITE ROW 2: Cumulative Trend Area + Donut Status & Pool */}
+        {/* 4. Animated Charts Row 2: Cumulative Savings Curve + Status Donut & Pool */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fs-stagger-3">
-          {/* Cumulative Savings Area Chart */}
           <Card className="p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -405,23 +510,23 @@ export default function TourFundPage() {
 
             <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-28 overflow-visible">
               <defs>
-                <linearGradient id="tourGrowthGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#10B981" stopOpacity="0.32" />
-                  <stop offset="100%" stopColor="#10B981" stopOpacity="0.02" />
+                <linearGradient id="tourTealGrowthGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0D9488" stopOpacity="0.34" />
+                  <stop offset="100%" stopColor="#0D9488" stopOpacity="0.02" />
                 </linearGradient>
               </defs>
-              <path d={trendArea} fill="url(#tourGrowthGrad)" />
+              <path d={trendArea} fill="url(#tourTealGrowthGrad)" />
               <path
                 d={trendLine}
                 fill="none"
-                stroke="#10B981"
+                stroke="#0D9488"
                 strokeWidth="2.6"
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 className="animate-fs-draw"
               />
               {trendCoords.map((c, i) => (
-                <circle key={i} cx={c.x} cy={c.y} r="3.5" fill="#FFFFFF" stroke="#10B981" strokeWidth="2.2" />
+                <circle key={i} cx={c.x} cy={c.y} r="3.5" fill="#FFFFFF" stroke="#0D9488" strokeWidth="2.2" />
               ))}
             </svg>
             <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 px-1">
@@ -431,11 +536,10 @@ export default function TourFundPage() {
             </div>
           </Card>
 
-          {/* Donut Status Breakdown + Semester Pool Summary */}
           <Card className="p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <PieChart size={16} className="text-[#6D4AFF]" />
+                <PieChart size={16} className="text-[#0D7366]" />
                 <h3 className="text-sm font-bold text-[#0A2259]">Status Breakdown &amp; Pool</h3>
               </div>
               <span className="text-[11px] text-slate-500">{dues.length} month(s)</span>
@@ -486,17 +590,17 @@ export default function TourFundPage() {
             </div>
 
             {pool && (
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 grid grid-cols-3 gap-2 text-center text-[11px] tabular-nums">
+              <div className="p-3 rounded-xl bg-[#E6F4F1] dark:bg-[#0D211E] border border-[#0D7366]/25 grid grid-cols-3 gap-2 text-center text-[11px] tabular-nums">
                 <div>
-                  <span className="text-slate-400 block">Semester Pool</span>
+                  <span className="text-slate-500 block">Semester Pool</span>
                   <strong className="text-slate-900">৳{pool.totalContributions.toLocaleString()}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">Expenses</span>
+                  <span className="text-slate-500 block">Expenses</span>
                   <strong className="text-red-500">৳{pool.totalExpenses.toLocaleString()}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">Available</span>
+                  <span className="text-slate-500 block">Available</span>
                   <strong className="text-emerald-600">৳{pool.availableBalance.toLocaleString()}</strong>
                 </div>
               </div>
@@ -504,94 +608,44 @@ export default function TourFundPage() {
           </Card>
         </div>
 
-        {/* Month-wise Breakdown Table */}
+        {/* 5. Digital Receipt Timeline (Transaction History) */}
         <Card className="overflow-hidden animate-fs-stagger-4">
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[#0A2259]">Month-wise Status</h3>
-            <span className="text-[11px] text-slate-400">Read-only record</span>
+            <h3 className="text-sm font-bold text-[#0A2259] flex items-center gap-1.5">
+              <Receipt size={15} className="text-[#0D7366]" /> Payment Receipts &amp; History
+            </h3>
+            <span className="text-[11px] text-slate-400">{txs.length} transaction(s)</span>
           </div>
           {fetching ? (
-            <div className="p-4 space-y-2"><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
-          ) : dues.length === 0 ? (
-            <EmptyState
-              icon={<Calendar size={18} />}
-              title="No monthly dues yet"
-              description="Monthly Tour Fund targets set by Admin will appear here."
-            />
-          ) : (
-            <>
-              <div className="sm:hidden divide-y divide-slate-100">
-                {dues.map((d) => (
-                  <div key={d.dueId} className="p-4 space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-[#0A2259]">{d.month}</span>
-                      <Badge variant={d.status}>{d.status.toUpperCase()}</Badge>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 text-[11px] bg-slate-50 p-2 rounded-lg tabular-nums">
-                      <div><span className="text-slate-400 block">Expected</span><strong>৳{d.expectedAmount.toLocaleString()}</strong></div>
-                      <div><span className="text-slate-400 block">Paid</span><strong className="text-emerald-600">৳{d.paidAmount.toLocaleString()}</strong></div>
-                      <div><span className="text-slate-400 block">Due</span><strong className="text-red-500">৳{d.remainingAmount.toLocaleString()}</strong></div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="hidden sm:block overflow-x-auto">
-                <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider">
-                    <tr>
-                      <th className="px-4 py-3">Month</th>
-                      <th className="px-4 py-3">Expected</th>
-                      <th className="px-4 py-3">Paid</th>
-                      <th className="px-4 py-3">Remaining</th>
-                      <th className="px-4 py-3">Due Date</th>
-                      <th className="px-4 py-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {dues.map((d) => (
-                      <tr key={d.dueId} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3 font-semibold text-slate-900">{d.month}</td>
-                        <td className="px-4 py-3">৳{d.expectedAmount.toLocaleString()}</td>
-                        <td className="px-4 py-3 font-medium text-emerald-600">৳{d.paidAmount.toLocaleString()}</td>
-                        <td className="px-4 py-3 font-medium text-red-500">৳{d.remainingAmount.toLocaleString()}</td>
-                        <td className="px-4 py-3 text-slate-500">{d.dueDate}</td>
-                        <td className="px-4 py-3"><Badge variant={d.status}>{d.status.toUpperCase()}</Badge></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </Card>
-
-        {/* Transaction History */}
-        <Card className="overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-100">
-            <h3 className="text-sm font-bold text-[#0A2259]">Transaction History</h3>
-          </div>
-          {fetching ? (
-            <div className="p-4 space-y-2"><Skeleton className="h-10" /></div>
+            <div className="p-4 space-y-2"><Skeleton className="h-12" /></div>
           ) : txs.length === 0 ? (
             <EmptyState
               icon={<Receipt size={18} />}
               title="No payments recorded"
-              description="Your verified contributions will show up here with reference IDs."
+              description="Your verified contributions will show up here as digital receipts."
             />
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="p-3.5 grid grid-cols-1 md:grid-cols-2 gap-3">
               {txs.map((t) => (
-                <div key={t.transactionId} className="p-4 flex items-center justify-between gap-3 text-xs">
-                  <div className="space-y-0.5 min-w-0">
-                    <p className="font-semibold text-slate-900">
-                      {t.month} • Ref: <span className="text-[#0B5ED7]">{t.reference}</span>
-                    </p>
+                <div
+                  key={t.transactionId}
+                  className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-[#0D7366]">
+                        {formatMonthLabel(t.month)}
+                      </span>
+                      <span className="font-mono text-[11px] font-bold text-slate-700">
+                        Ref: {t.reference}
+                      </span>
+                    </div>
                     <p className="text-[11px] text-slate-500">
-                      {t.paymentDate} • Recorded by {t.createdByName}
+                      {t.paymentDate} • By {t.createdByName}
                     </p>
                   </div>
                   <div className="text-right shrink-0 space-y-1">
-                    <p className="text-sm font-bold text-[#0A2259] tabular-nums">
+                    <p className="text-base font-extrabold text-[#0A2259] tabular-nums">
                       ৳{t.amount.toLocaleString()}
                     </p>
                     <Badge variant={t.status === 'completed' ? 'paid' : 'cancelled'}>
