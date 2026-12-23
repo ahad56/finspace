@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
+import { FinSpaceLoader } from '@/components/ui/FinSpaceLoader';
 import {
   BarMiniChart, Card, CollapsibleSection, EmptyState,
   ProgressBar, Skeleton, TrendAreaChart,
@@ -172,12 +173,7 @@ export default function DashboardPage() {
   }, [firebaseUser, profile]);
 
   if (loading || !profile) {
-    return (
-      <div className="min-h-screen p-6 max-w-5xl mx-auto space-y-4">
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-40 w-full" />
-      </div>
-    );
+    return <FinSpaceLoader label="Loading your FinSpace workspace..." />;
   }
 
   if (profile.status !== 'active') {
@@ -193,7 +189,6 @@ export default function DashboardPage() {
     );
   }
 
-  // Smart Next / Upcoming Class Reminder Logic (Live -> Later Today -> Tomorrow / Next Class Day)
   const nowDayIdx = nowTick.getDay();
   const nowMin = nowTick.getHours() * 60 + nowTick.getMinutes();
   const todayName = JS_DAY_NAMES[nowDayIdx];
@@ -286,7 +281,6 @@ export default function DashboardPage() {
           </p>
         </section>
 
-        {/* Hero Section: FinSpace AI Study Partner + Question Analyzer */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 animate-fs-stagger-1">
           <div className="lg:col-span-7 bg-[#0A2259] text-white rounded-2xl p-5 sm:p-6 relative overflow-hidden shadow-md">
             <div className="relative z-10 space-y-3">
@@ -330,7 +324,6 @@ export default function DashboardPage() {
           </Link>
         </section>
 
-        {/* Smart Upcoming Class Reminder (Shows Live / Today / Tomorrow until class time) */}
         {nextSchedule && nextFirstClass && (
           <section className="animate-fs-stagger-2">
             <Card className="p-4 bg-[#E6F4F1] dark:bg-[#0D211E] border border-[#0D7366]/35 space-y-2.5">
@@ -341,7 +334,6 @@ export default function DashboardPage() {
                 </span>
                 <Badge variant={isLiveClass ? 'paid' : 'active'}>{reminderBadgeText}</Badge>
               </div>
-
               <div className="space-y-2">
                 {nextSchedule.classes.slice(0, 2).map((cls) => (
                   <Link
@@ -350,16 +342,12 @@ export default function DashboardPage() {
                     className="p-3 rounded-xl bg-white dark:bg-[#0C1715] border border-slate-200/80 flex items-center justify-between gap-3 hover:border-[#0D7366] transition-colors"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                        {cls.courseName}
-                      </p>
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">{cls.courseName}</p>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
                         <span className="inline-flex items-center gap-1 font-semibold text-[#0D7366] tabular-nums">
                           <Clock size={11} /> {formatTime12h(cls.startTime)} – {formatTime12h(cls.endTime)}
                         </span>
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin size={11} /> Room {cls.room}
-                        </span>
+                        <span className="inline-flex items-center gap-1"><MapPin size={11} /> Room {cls.room}</span>
                       </div>
                     </div>
                     <ChevronRight size={15} className="text-slate-400 shrink-0" />
