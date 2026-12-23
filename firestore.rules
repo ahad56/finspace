@@ -152,6 +152,10 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
+    match /push_subscriptions/{id} {
+      allow read, write: if false;
+    }
+
     match /tour_transactions/{id} {
       allow read: if isOwner(resource.data.userId) || hasPerm('tour_fund.view_reports');
       allow write: if false;
