@@ -8,7 +8,7 @@ import {
   Wallet, BookOpen, Calendar, FileText, Sparkles, AlertCircle, Megaphone,
   ClipboardList, Award, Calculator, ClipboardCheck, NotebookPen, HelpCircle,
   TrendingUp, ChevronRight, ExternalLink, MessageCircle, Bell, Bot,
-  CheckSquare, Square, ArrowRight, FileSearch,
+  CheckSquare, Square, ArrowRight, FileSearch, Clock, MapPin,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
@@ -21,7 +21,16 @@ import { db } from '@/lib/firebase-client';
 import { getSemesterLabel } from '@/lib/academic-options';
 import type { TourDueItem } from '@/types/database';
 
-interface RoutineItem { id: string; day: string; courseName: string; room: string; startTime: string; endTime: string; }
+interface RoutineItem {
+  id: string;
+  day: string;
+  courseName: string;
+  teacherName?: string;
+  room: string;
+  startTime: string;
+  endTime: string;
+  status?: string;
+}
 interface MaterialItem { id: string; title: string; courseId: string; category?: string; externalUrl: string; createdAt?: { seconds: number }; }
 interface NoteTask { id: string; title: string; done: boolean; }
 interface ExamRow { id: string; courseCode: string; examType: string; date: string; }
@@ -35,6 +44,8 @@ const WEEK_DAYS = [
   { full: 'Thursday', short: 'Thu' },
 ];
 
+const JS_DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
 function getTimeGreeting(): string {
   const hour = new Date().getHours();
   if (hour < 12) return 'Good Morning,';
@@ -42,10 +53,25 @@ function getTimeGreeting(): string {
   return 'Good Evening,';
 }
 
+function toMinutes(t: string): number {
+  const [h, m] = t.split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+function formatTime12h(t: string): string {
+  const [hStr, mStr] = t.split(':');
+  const h = Number(hStr);
+  if (!Number.isFinite(h) || !mStr) return t;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${mStr} ${suffix}`;
+}
+
 export default function DashboardPage() {
   const { firebaseUser, profile, loading } = useAuth();
   const router = useRouter();
   const [fetching, setFetching] = useState(true);
+  const [nowTick, setNowTick] = useState(() => new Date());
 
   const [totalPaid, setTotalPaid] = useState(0);
   const [totalDue, setTotalDue] = useState(0);
@@ -60,6 +86,11 @@ export default function DashboardPage() {
   const [recentMaterials, setRecentMaterials] = useState<MaterialItem[]>([]);
   const [tasks, setTasks] = useState<NoteTask[]>([]);
   const [nextExam, setNextExam] = useState<ExamRow | null>(null);
+
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(new Date()), 60000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (!loading && !firebaseUser) router.replace('/login');
@@ -162,7 +193,48 @@ export default function DashboardPage() {
     );
   }
 
-  const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+  // Smart Next / Upcoming Class Reminder Logic (Live -> Later Today -> Tomorrow / Next Class Day)
+  const nowDayIdx = nowTick.getDay();
+  const nowMin = nowTick.getHours() * 60 + nowTick.getMinutes();
+  const todayName = JS_DAY_NAMES[nowDayIdx];
+
+  let nextSchedule: { offset: number; dayLabel: string; dayName: string; classes: RoutineItem[] } | null = null;
+  for (let offset = 0; offset < 7; offset++) {
+    const checkDayName = JS_DAY_NAMES[(nowDayIdx + offset) % 7];
+    const daySlots = allRoutines.filter((r) => {
+      if (r.day !== checkDayName || r.status === 'cancelled') return false;
+      if (offset === 0) return toMinutes(r.endTime) > nowMin;
+      return true;
+    });
+    if (daySlots.length > 0) {
+      nextSchedule = {
+        offset,
+        dayLabel: offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : checkDayName,
+        dayName: checkDayName,
+        classes: daySlots,
+      };
+      break;
+    }
+  }
+
+  const nextFirstClass = nextSchedule?.classes[0] ?? null;
+  let reminderBadgeText = '';
+  let isLiveClass = false;
+  if (nextSchedule && nextFirstClass) {
+    const minsUntil = nextSchedule.offset * 1440 + (toMinutes(nextFirstClass.startTime) - nowMin);
+    if (minsUntil <= 0) {
+      isLiveClass = true;
+      const minsLeft = Math.max(1, toMinutes(nextFirstClass.endTime) - nowMin);
+      reminderBadgeText = `LIVE NOW • ${minsLeft}m left`;
+    } else if (minsUntil < 60) {
+      reminderBadgeText = `Starts in ${minsUntil}m`;
+    } else {
+      const h = Math.floor(minsUntil / 60);
+      const m = minsUntil % 60;
+      reminderBadgeText = `Starts in ${h}h ${m}m`;
+    }
+  }
+
   const todayClasses = allRoutines.filter((s) => s.day === todayName);
   const overallObligation = totalPaid + totalDue;
   const tourPct =
@@ -214,7 +286,7 @@ export default function DashboardPage() {
           </p>
         </section>
 
-        {/* Hero Section: FinSpace AI Study Assistant + Filled Colored Question Analyzer Card */}
+        {/* Hero Section: FinSpace AI Study Partner + Question Analyzer */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 animate-fs-stagger-1">
           <div className="lg:col-span-7 bg-[#0A2259] text-white rounded-2xl p-5 sm:p-6 relative overflow-hidden shadow-md">
             <div className="relative z-10 space-y-3">
@@ -257,6 +329,46 @@ export default function DashboardPage() {
             </div>
           </Link>
         </section>
+
+        {/* Smart Upcoming Class Reminder (Shows Live / Today / Tomorrow until class time) */}
+        {nextSchedule && nextFirstClass && (
+          <section className="animate-fs-stagger-2">
+            <Card className="p-4 bg-[#E6F4F1] dark:bg-[#0D211E] border border-[#0D7366]/35 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0D7366]">
+                  <Bell size={14} className={isLiveClass ? 'animate-bounce' : ''} />
+                  Upcoming Class Reminder ({nextSchedule.dayLabel})
+                </span>
+                <Badge variant={isLiveClass ? 'paid' : 'active'}>{reminderBadgeText}</Badge>
+              </div>
+
+              <div className="space-y-2">
+                {nextSchedule.classes.slice(0, 2).map((cls) => (
+                  <Link
+                    key={cls.id}
+                    href="/routine"
+                    className="p-3 rounded-xl bg-white dark:bg-[#0C1715] border border-slate-200/80 flex items-center justify-between gap-3 hover:border-[#0D7366] transition-colors"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                        {cls.courseName}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
+                        <span className="inline-flex items-center gap-1 font-semibold text-[#0D7366] tabular-nums">
+                          <Clock size={11} /> {formatTime12h(cls.startTime)} – {formatTime12h(cls.endTime)}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin size={11} /> Room {cls.room}
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight size={15} className="text-slate-400 shrink-0" />
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          </section>
+        )}
 
         <section className="space-y-2.5 animate-fs-stagger-2">
           <div className="flex items-center justify-between px-0.5">
@@ -334,15 +446,6 @@ export default function DashboardPage() {
                       {t.done ? <CheckSquare size={14} className="text-[#0D7366] shrink-0" /> : <Square size={14} className="text-slate-400 shrink-0" />}
                       <span className={`truncate ${t.done ? 'line-through text-slate-400' : ''}`}>{t.title}</span>
                     </Link>
-                  ))}
-                </div>
-              ) : todayClasses.length > 0 ? (
-                <div className="space-y-1.5">
-                  {todayClasses.slice(0, 3).map((c) => (
-                    <div key={c.id} className="flex items-center justify-between text-xs p-2 rounded-lg bg-slate-50">
-                      <span className="font-semibold text-slate-800 truncate">{c.courseName}</span>
-                      <span className="text-[11px] text-[#0D7366] tabular-nums shrink-0">{c.startTime}</span>
-                    </div>
                   ))}
                 </div>
               ) : (
