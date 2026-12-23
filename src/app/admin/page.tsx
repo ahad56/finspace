@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { collection, getDocs } from 'firebase/firestore';
-import { Pencil, Trash2, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { Pencil, Trash2, CheckCircle2, AlertCircle, X, BellRing, Send, KeyRound } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
@@ -50,7 +50,7 @@ interface AcademicRow {
 export default function AdminPage() {
   const { firebaseUser, profile, loading } = useAuth();
   const router = useRouter();
-  const [tab, setTab] = useState<'users' | 'academics' | 'tour'>('users');
+  const [tab, setTab] = useState<'users' | 'academics' | 'tour' | 'alerts'>('users');
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [summaries, setSummaries] = useState<
     { semesterId: string; totalContributions: number; totalExpenses: number; availableBalance: number }[]
@@ -96,15 +96,27 @@ export default function AdminPage() {
   const [acSyllabus, setAcSyllabus] = useState('');
   const [acCredits, setAcCredits] = useState('3');
 
+  // Push Broadcast States
+  const [alertSem, setAlertSem] = useState('ALL');
+  const [classDay, setClassDay] = useState<'today' | 'tomorrow'>('tomorrow');
+  const [customTitle, setCustomTitle] = useState('');
+  const [customMsg, setCustomMsg] = useState('');
+  const [vapidInfo, setVapidInfo] = useState<{
+    configured: boolean;
+    generatedPublicKey?: string;
+    generatedPrivateKey?: string;
+  } | null>(null);
+
   const loadData = useCallback(async () => {
     if (!firebaseUser) return;
     setFetching(true);
     try {
       const token = await firebaseUser.getIdToken();
-      const [uRes, aRes, sumSnap] = await Promise.all([
+      const [uRes, aRes, sumSnap, vRes] = await Promise.all([
         fetch('/api/admin/users', { headers: { Authorization: `Bearer ${token}` } }),
         fetch('/api/admin/academics', { headers: { Authorization: `Bearer ${token}` } }),
         getDocs(collection(db, 'tour_fund_summary')),
+        fetch('/api/admin/notifications/broadcast', { headers: { Authorization: `Bearer ${token}` } }),
       ]);
       if (uRes.ok) {
         const uData = await uRes.json();
@@ -118,6 +130,9 @@ export default function AdminPage() {
           semesters: aData.semesters ?? [],
           universities: aData.universities ?? [],
         });
+      }
+      if (vRes.ok) {
+        setVapidInfo(await vRes.json());
       }
       setSummaries(
         sumSnap.docs.map(
@@ -161,6 +176,43 @@ export default function AdminPage() {
         setToast({ ok: true, text: 'Saved & updated successfully!' });
         if (onSuccess) onSuccess();
         await loadData();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendBroadcast = async (
+    mode: 'class_reminder' | 'tour_due_reminder' | 'custom'
+  ) => {
+    if (!firebaseUser) return;
+    setBusy(true);
+    setToast(null);
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/admin/notifications/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          mode,
+          semesterId: alertSem,
+          targetDay: classDay,
+          title: customTitle,
+          message: customMsg,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setToast({ ok: false, text: data.error || 'Broadcast failed.' });
+      } else {
+        setToast({
+          ok: true,
+          text: `Sent! In-App: ${data.inAppCount} | Phone Push Sent: ${data.pushSent} (Subscribed devices: ${data.subscribedDevices})`,
+        });
+        if (mode === 'custom') {
+          setCustomTitle('');
+          setCustomMsg('');
+        }
       }
     } finally {
       setBusy(false);
@@ -243,6 +295,7 @@ export default function AdminPage() {
             { id: 'users', label: `Users (${users.length})` },
             { id: 'academics', label: `Courses & Academics (${academics.courses.length})` },
             { id: 'tour', label: 'Tour Fund Management' },
+            { id: 'alerts', label: '🔔 Alerts & Push' },
           ].map((t) => (
             <button
               key={t.id}
@@ -288,11 +341,7 @@ export default function AdminPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-3 min-w-0">
                         {u.photoURL ? (
-                          <img
-                            src={u.photoURL}
-                            alt={u.fullName}
-                            className="h-10 w-10 rounded-full object-cover border border-slate-200 shrink-0"
-                          />
+                          <img src={u.photoURL} alt={u.fullName} className="h-10 w-10 rounded-full object-cover border border-slate-200 shrink-0" />
                         ) : (
                           <span className="h-10 w-10 rounded-full bg-[#0A2259] text-white text-xs font-bold flex items-center justify-center shrink-0">
                             {u.fullName.slice(0, 2).toUpperCase()}
@@ -313,32 +362,18 @@ export default function AdminPage() {
                     {u.role !== 'super_admin' && (
                       <div className="flex flex-wrap gap-2">
                         {u.status !== 'active' && (
-                          <button
-                            disabled={busy}
-                            onClick={() => callApi('/api/admin/users', 'PATCH', { targetUid: u.uid, status: 'active' })}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
-                          >
+                          <button disabled={busy} onClick={() => callApi('/api/admin/users', 'PATCH', { targetUid: u.uid, status: 'active' })} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">
                             Approve / Activate
                           </button>
                         )}
                         {u.status === 'active' && (
-                          <button
-                            disabled={busy}
-                            onClick={() => callApi('/api/admin/users', 'PATCH', { targetUid: u.uid, status: 'suspended' })}
-                            className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold"
-                          >
+                          <button disabled={busy} onClick={() => callApi('/api/admin/users', 'PATCH', { targetUid: u.uid, status: 'suspended' })} className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold">
                             Suspend
                           </button>
                         )}
                         <button
                           disabled={busy}
-                          onClick={() =>
-                            callApi('/api/admin/users', 'PATCH', {
-                              targetUid: u.uid,
-                              role: u.role === 'student' ? 'shareholder' : 'student',
-                              assignedSemesterIds: [u.currentSemesterId],
-                            })
-                          }
+                          onClick={() => callApi('/api/admin/users', 'PATCH', { targetUid: u.uid, role: u.role === 'student' ? 'shareholder' : 'student', assignedSemesterIds: [u.currentSemesterId] })}
                           className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700"
                         >
                           Switch to {u.role === 'student' ? 'Shareholder' : 'Student'}
@@ -364,18 +399,7 @@ export default function AdminPage() {
                         <select value={editSem} onChange={(e) => setEditSem(e.target.value)} className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg">
                           {YEAR_SEMESTER_OPTIONS.map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
                         </select>
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            callApi(
-                              '/api/admin/users',
-                              'PATCH',
-                              { targetUid: u.uid, departmentId: editDept, currentSemesterId: editSem },
-                              () => setEditUserUid(null)
-                            )
-                          }
-                          className="px-3 py-1.5 rounded-lg bg-[#0A2259] text-white text-xs font-semibold"
-                        >
+                        <button disabled={busy} onClick={() => callApi('/api/admin/users', 'PATCH', { targetUid: u.uid, departmentId: editDept, currentSemesterId: editSem }, () => setEditUserUid(null))} className="px-3 py-1.5 rounded-lg bg-[#0A2259] text-white text-xs font-semibold">
                           Save Year/Sem
                         </button>
                       </div>
@@ -392,14 +416,10 @@ export default function AdminPage() {
                                 key={p.key}
                                 disabled={busy}
                                 onClick={() => {
-                                  const next = has
-                                    ? u.permissions.filter((x) => x !== p.key)
-                                    : [...(u.permissions ?? []), p.key];
+                                  const next = has ? u.permissions.filter((x) => x !== p.key) : [...(u.permissions ?? []), p.key];
                                   callApi('/api/admin/users', 'PATCH', { targetUid: u.uid, permissions: next });
                                 }}
-                                className={`px-2 py-1 rounded-md text-[11px] border ${
-                                  has ? 'bg-[#0A2259] text-white border-[#0A2259]' : 'bg-slate-50 text-slate-600 border-slate-200'
-                                }`}
+                                className={`px-2 py-1 rounded-md text-[11px] border ${has ? 'bg-[#0A2259] text-white border-[#0A2259]' : 'bg-slate-50 text-slate-600 border-slate-200'}`}
                               >
                                 {p.label}
                               </button>
@@ -460,17 +480,15 @@ export default function AdminPage() {
 
                 {acType === 'courses' && (
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-                    <p className="text-[11px] font-bold uppercase text-[#0D7366]">
-                      Instructor Details &amp; Syllabus (Shown in Course Details)
-                    </p>
+                    <p className="text-[11px] font-bold uppercase text-[#0D7366]">Instructor Details &amp; Syllabus</p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <input placeholder="Teacher Name" value={acTeacher} onChange={(e) => setAcTeacher(e.target.value)} className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
-                      <input placeholder="Designation (e.g. Assistant Professor)" value={acDesignation} onChange={(e) => setAcDesignation(e.target.value)} className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
+                      <input placeholder="Designation" value={acDesignation} onChange={(e) => setAcDesignation(e.target.value)} className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
                       <input type="email" placeholder="Teacher Email (optional)" value={acTeacherEmail} onChange={(e) => setAcTeacherEmail(e.target.value)} className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
-                      <input placeholder="Teacher Phone / Contact (optional)" value={acTeacherPhone} onChange={(e) => setAcTeacherPhone(e.target.value)} className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
+                      <input placeholder="Teacher Phone (optional)" value={acTeacherPhone} onChange={(e) => setAcTeacherPhone(e.target.value)} className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
                     </div>
                     <input placeholder="Office Room / Counseling Hours" value={acTeacherRoom} onChange={(e) => setAcTeacherRoom(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
-                    <textarea rows={2} placeholder="Syllabus Summary / Chapters (optional)" value={acSyllabus} onChange={(e) => setAcSyllabus(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
+                    <textarea rows={2} placeholder="Syllabus Summary (optional)" value={acSyllabus} onChange={(e) => setAcSyllabus(e.target.value)} className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl" />
                   </div>
                 )}
 
@@ -492,9 +510,7 @@ export default function AdminPage() {
                     <div key={item.id} className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/70">
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#0A2259] truncate">{item.code ?? item.id} — {item.title ?? item.name}</p>
-                        <p className="text-[11px] text-slate-500 truncate">
-                          {item.departmentId || '—'} • {getSemesterLabel(item.semesterId)}{item.teacherName ? ` • ${item.teacherName}` : ''}
-                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">{item.departmentId || '—'} • {getSemesterLabel(item.semesterId)}{item.teacherName ? ` • ${item.teacherName}` : ''}</p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button onClick={() => startEditAcademic(item)} className="p-2 rounded-lg border border-slate-200 text-[#0D7366] hover:bg-slate-50"><Pencil size={14} /></button>
@@ -570,6 +586,122 @@ export default function AdminPage() {
                 </Card>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* TAB 4: ONE-CLICK PHONE PUSH ALERTS & VAPID HELPER */}
+        {tab === 'alerts' && (
+          <div className="space-y-4">
+            {vapidInfo && !vapidInfo.configured && (
+              <Card className="p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300">
+                  <KeyRound size={15} /> First-Time Phone Push Setup (Add these 2 keys to Vercel → Environment Variables, then Redeploy)
+                </div>
+                <div className="space-y-1.5 text-[11px] font-mono bg-white dark:bg-[#0C1715] p-3 rounded-xl border border-amber-200/80 break-all">
+                  <p><strong>NEXT_PUBLIC_VAPID_PUBLIC_KEY</strong> = {vapidInfo.generatedPublicKey}</p>
+                  <p><strong>VAPID_PRIVATE_KEY</strong> = {vapidInfo.generatedPrivateKey}</p>
+                </div>
+              </Card>
+            )}
+
+            <Card className="p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BellRing size={17} className="text-[#0D7366]" />
+                  <h3 className="text-sm font-bold text-[#0A2259]">Target Audience</h3>
+                </div>
+                <Badge variant={vapidInfo?.configured ? 'paid' : 'pending'}>
+                  {vapidInfo?.configured ? 'PHONE PUSH READY' : 'IN-APP ONLY (ADD VAPID KEYS FOR PHONE PUSH)'}
+                </Badge>
+              </div>
+
+              <select
+                value={alertSem}
+                onChange={(e) => setAlertSem(e.target.value)}
+                className="w-full sm:max-w-sm px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+              >
+                <option value="ALL">All Active Students (All Semesters)</option>
+                {YEAR_SEMESTER_OPTIONS.map((y) => (
+                  <option key={y.id} value={y.id}>{y.label}</option>
+                ))}
+              </select>
+            </Card>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* 1-Click Class Reminder */}
+              <Card className="p-4 space-y-3">
+                <h4 className="text-sm font-bold text-[#0A2259]">1. One-Click Class Routine Alert</h4>
+                <p className="text-xs text-slate-500">
+                  Automatically reads scheduled classes for each student&apos;s semester and sends an instant alert to their phones.
+                </p>
+                <div className="flex gap-2">
+                  {(['today', 'tomorrow'] as const).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setClassDay(d)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize border ${
+                        classDay === d ? 'bg-[#0D7366] text-white border-[#0D7366]' : 'bg-slate-50 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {d}&apos;s Classes
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => sendBroadcast('class_reminder')}
+                  className="w-full py-2.5 rounded-xl bg-[#0A2259] text-white text-xs font-bold disabled:opacity-50"
+                >
+                  {busy ? 'Sending...' : `📢 Send ${classDay === 'tomorrow' ? "Tomorrow's" : "Today's"} Class Alert Now`}
+                </button>
+              </Card>
+
+              {/* 1-Click Tour Fund Due Reminder */}
+              <Card className="p-4 space-y-3 flex flex-col justify-between">
+                <div className="space-y-2">
+                  <h4 className="text-sm font-bold text-[#0A2259]">2. One-Click Tour Fund Due Alert</h4>
+                  <p className="text-xs text-slate-500">
+                    Finds every student with an unpaid/partial Tour Fund balance and pushes their exact remaining amount to their phone.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => sendBroadcast('tour_due_reminder')}
+                  className="w-full py-2.5 rounded-xl bg-[#0D7366] text-white text-xs font-bold disabled:opacity-50"
+                >
+                  {busy ? 'Sending...' : '💰 Send Tour Fund Due Alert Now'}
+                </button>
+              </Card>
+            </div>
+
+            {/* Custom Broadcast */}
+            <Card className="p-4 space-y-3">
+              <h4 className="text-sm font-bold text-[#0A2259]">3. Custom Phone Push Broadcast</h4>
+              <input
+                placeholder="Notification Title (e.g. Urgent Class Notice)"
+                value={customTitle}
+                onChange={(e) => setCustomTitle(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+              />
+              <textarea
+                rows={3}
+                placeholder="Write message to send to everyone's phone..."
+                value={customMsg}
+                onChange={(e) => setCustomMsg(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+              />
+              <button
+                type="button"
+                disabled={busy || !customTitle.trim() || !customMsg.trim()}
+                onClick={() => sendBroadcast('custom')}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0A2259] text-white text-xs font-bold disabled:opacity-50"
+              >
+                <Send size={14} /> Send Custom Push to Phones
+              </button>
+            </Card>
           </div>
         )}
       </div>
