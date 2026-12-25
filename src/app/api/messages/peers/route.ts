@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
         departmentId: u.departmentId,
         currentSemesterId: u.currentSemesterId,
         photoURL: u.photoURL || '',
+        funOptOut: Boolean(u.funOptOut),
       }));
 
     return NextResponse.json({ peers });
