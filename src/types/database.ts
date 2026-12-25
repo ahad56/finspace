@@ -29,6 +29,7 @@ export interface UserProfile {
   currentSemesterId: string;
   status: AccountStatus;
   language: 'en' | 'bn';
+  funOptOut?: boolean;
 }
 
 export type DueStatus = 'paid' | 'partial' | 'due' | 'waived';
