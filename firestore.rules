@@ -44,7 +44,7 @@ service cloud.firestore {
         isAdmin() ||
         (isShareholder() && resource.data.currentSemesterId in request.auth.token.assignedSemesterIds)
       );
-      allow update: if isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mobile', 'photoURL', 'language', 'updatedAt']);
+      allow update: if isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mobile', 'photoURL', 'language', 'funOptOut', 'updatedAt']);
       allow create, delete: if false;
     }
 
