@@ -6,16 +6,17 @@ import { collection, deleteDoc, doc, getDocs, query, where } from 'firebase/fire
 import {
   AlertTriangle,
   BookOpen,
+  Calculator,
   Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Copy,
   FileSearch,
   FileText,
   History,
+  ListChecks,
   Printer,
+  Repeat,
   Search,
+  ShieldAlert,
   Sparkles,
   Trash2,
   Upload,
@@ -23,7 +24,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
-import { Card, EmptyState, Skeleton, StatCard } from '@/components/ui/Primitives';
+import { Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
 import { AiResponseView, type MultiModeResult } from '@/components/modules/AiResponseView';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/lib/firebase-client';
@@ -40,7 +41,6 @@ interface MaterialDoc {
   courseId: string;
   category: string;
   externalUrl: string;
-  extractionStatus?: string;
 }
 
 interface ReadyDocument {
@@ -54,45 +54,69 @@ interface ReadyDocument {
   error?: string;
 }
 
-interface ImportantQuestion {
-  number: number;
-  question: string;
-  chapter: string;
-  importance: 'very_important' | 'important' | 'moderately_important' | 'additional_practice';
-  sourceDocument: string;
-  sourceLocation: string;
-  previousYears?: string | null;
-  repetitionCount?: number | null;
-  whyImportant: string;
-}
-
-interface PotentialQuestion {
-  number: number;
-  question: string;
-  chapter: string;
-  supportingMaterial: string;
+interface TopicPriorityRow {
+  topic: string;
+  rank: 'A' | 'B' | 'C';
+  timesAsked: string;
+  usualMarks: string;
   reason: string;
+  source: string;
 }
 
-interface AnalysisResult {
-  overview: {
-    courseName: string;
-    examType: string;
-    totalDocuments: number;
-    totalQuestionsIdentified: number;
-    importantTopicsCount: number;
-    repeatedQuestionsCount: number;
-    scopeNote?: string;
+interface RepeatedQ {
+  question: string;
+  years: string;
+  marks: string;
+  type: string;
+  note: string;
+}
+
+interface ProbableGroup {
+  marksGroup: string;
+  questions: {
+    number: number;
+    question: string;
+    tag: string;
+    topic: string;
+    source: string;
+  }[];
+}
+
+interface MathBlock {
+  topic: string;
+  formula: string;
+  problemTypes: string[];
+  workedExample?: {
+    problem: string;
+    steps: string[];
+    finalAnswer: string;
   };
-  importantQuestions: ImportantQuestion[];
-  potentialNewQuestions: PotentialQuestion[];
-  topicAnalysis: {
-    mostImportantChapters: string[];
-    frequentlyRepeatedTopics: string[];
-    teacherEmphasizedTopics: string[];
-    numericalTopics: string[];
-    topicsNeedingExtraPrep: string[];
+}
+
+interface StudyPlanRow {
+  rank: 'A' | 'B' | 'C';
+  topic: string;
+  pagesOrSlides: string;
+  actionNote: string;
+}
+
+interface NewAnalysisResult {
+  summary: {
+    course: string;
+    exam: string;
+    scope: string;
+    materialsUsed: string[];
+    flaggedMaterials?: string[];
+    confidence: 'High' | 'Medium' | 'Low';
+    theoryMathRatio?: string;
+    disclaimer?: string;
   };
+  topicPriorityTable: TopicPriorityRow[];
+  repeatedQuestions?: RepeatedQ[];
+  probableQuestionsByMarks: ProbableGroup[];
+  mathSection?: MathBlock[] | null;
+  studyPlan: StudyPlanRow[];
+  gaps?: string[];
 }
 
 interface SavedAnalysisRow {
@@ -100,18 +124,14 @@ interface SavedAnalysisRow {
   courseName: string;
   examType: string;
   documentTitles: string[];
-  analysis: AnalysisResult;
+  analysis: NewAnalysisResult;
   createdAtMs: number;
 }
 
-const IMPORTANCE_META: Record<
-  ImportantQuestion['importance'],
-  { label: string; variant: BadgeVariant }
-> = {
-  very_important: { label: 'VERY IMPORTANT', variant: 'due' },
-  important: { label: 'IMPORTANT', variant: 'active' },
-  moderately_important: { label: 'MODERATELY IMPORTANT', variant: 'partial' },
-  additional_practice: { label: 'ADDITIONAL PRACTICE', variant: 'waived' },
+const RANK_BADGE: Record<'A' | 'B' | 'C', { label: string; variant: BadgeVariant }> = {
+  A: { label: 'RANK A • MUST PREPARE', variant: 'due' },
+  B: { label: 'RANK B • IMPORTANT', variant: 'active' },
+  C: { label: 'RANK C • IF TIME PERMITS', variant: 'waived' },
 };
 
 function fileToBase64(file: File): Promise<string> {
@@ -140,21 +160,22 @@ export default function QuestionAnalyzerPage() {
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const [showAllSemMats, setShowAllSemMats] = useState(false);
   const [examType, setExamType] = useState<'Midterm 1' | 'Midterm 2' | 'Final Examination'>('Midterm 1');
-  const [outputLanguage, setOutputLanguage] = useState<'en' | 'bn' | 'mix'>('en');
   const [docCategoryForUpload, setDocCategoryForUpload] = useState('prev_question');
+  const [examScope, setExamScope] = useState('');
+  const [markDistribution, setMarkDistribution] = useState('');
+  const [teacherHints, setTeacherHints] = useState('');
 
   const [selectedDocs, setSelectedDocs] = useState<ReadyDocument[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [analysis, setAnalysis] = useState<NewAnalysisResult | null>(null);
 
-  const [filterImp, setFilterImp] = useState<'all' | ImportantQuestion['importance']>('all');
-  const [filterChapter, setFilterChapter] = useState('all');
+  const [rankFilter, setRankFilter] = useState<'ALL' | 'A' | 'B' | 'C'>('ALL');
   const [searchQ, setSearchQ] = useState('');
-  const [expandedMap, setExpandedMap] = useState<Record<number, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [answeringQuestion, setAnsweringQuestion] = useState<string | null>(null);
+  const [answerMarks, setAnswerMarks] = useState<number>(10);
   const [answerLoading, setAnswerLoading] = useState(false);
   const [generatedAnswer, setGeneratedAnswer] = useState<MultiModeResult | null>(null);
 
@@ -197,10 +218,7 @@ export default function QuestionAnalyzerPage() {
 
   const visibleMaterials = materials.filter((m) => {
     if (showAllSemMats || !activeCourse) return true;
-    return (
-      m.courseId.toUpperCase() === activeCourse.code.toUpperCase() ||
-      m.courseId === activeCourse.id
-    );
+    return m.courseId.toUpperCase() === activeCourse.code.toUpperCase() || m.courseId === activeCourse.id;
   });
 
   const deleteSavedAnalysis = async (e: React.MouseEvent, id: string) => {
@@ -208,7 +226,7 @@ export default function QuestionAnalyzerPage() {
     try {
       await deleteDoc(doc(db, 'question_analyses', id));
     } catch {
-      // ignore if local fallback id
+      // ignore
     }
     setPastAnalyses((prev) => prev.filter((row) => row.id !== id));
   };
@@ -221,8 +239,7 @@ export default function QuestionAnalyzerPage() {
 
   const toggleExistingMaterial = async (mat: MaterialDoc) => {
     const key = `existing_${mat.id}`;
-    const exists = selectedDocs.some((d) => d.key === key);
-    if (exists) {
+    if (selectedDocs.some((d) => d.key === key)) {
       setSelectedDocs((prev) => prev.filter((d) => d.key !== key));
       return;
     }
@@ -243,22 +260,17 @@ export default function QuestionAnalyzerPage() {
       if (!res.ok) throw new Error(data.error || 'Could not extract document');
 
       setSelectedDocs((prev) =>
-        prev.map((d) =>
-          d.key === key ? { ...d, status: 'ready', pageCount: data.pageCount, text: data.text } : d
-        )
+        prev.map((d) => (d.key === key ? { ...d, status: 'ready', pageCount: data.pageCount, text: data.text } : d))
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Extraction failed';
-      setSelectedDocs((prev) =>
-        prev.map((d) => (d.key === key ? { ...d, status: 'error', error: msg } : d))
-      );
+      setSelectedDocs((prev) => prev.map((d) => (d.key === key ? { ...d, status: 'error', error: msg } : d)));
     }
   };
 
   const handleUploadNewFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (files.length === 0 || !firebaseUser) return;
-
     const token = await firebaseUser.getIdToken();
 
     for (const file of files) {
@@ -270,32 +282,23 @@ export default function QuestionAnalyzerPage() {
 
       try {
         if (file.size > 3.1 * 1024 * 1024) {
-          throw new Error('File > 3 MB direct upload limit. Add via Public Google Drive link in Materials instead.');
+          throw new Error('File > 3 MB direct limit. Add via Public Google Drive link in Materials.');
         }
         const b64 = await fileToBase64(file);
         const res = await fetch('/api/question-analyzer/extract', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({
-            mode: 'upload',
-            fileName: file.name,
-            mimeType: file.type || 'application/pdf',
-            fileBase64: b64,
-          }),
+          body: JSON.stringify({ mode: 'upload', fileName: file.name, mimeType: file.type || 'application/pdf', fileBase64: b64 }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Upload OCR failed');
 
         setSelectedDocs((prev) =>
-          prev.map((d) =>
-            d.key === key ? { ...d, status: 'ready', pageCount: data.pageCount, text: data.text } : d
-          )
+          prev.map((d) => (d.key === key ? { ...d, status: 'ready', pageCount: data.pageCount, text: data.text } : d))
         );
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Failed to extract file';
-        setSelectedDocs((prev) =>
-          prev.map((d) => (d.key === key ? { ...d, status: 'error', error: msg } : d))
-        );
+        setSelectedDocs((prev) => prev.map((d) => (d.key === key ? { ...d, status: 'error', error: msg } : d)));
       }
     }
     e.target.value = '';
@@ -320,20 +323,22 @@ export default function QuestionAnalyzerPage() {
           courseId: activeCourse?.id ?? null,
           courseName: cName,
           examType,
-          outputLanguage,
+          examScope,
+          markDistribution,
+          teacherHints,
           documents: readyDocs.map((d) => ({ title: d.title, category: d.category, text: d.text! })),
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Analysis failed.');
-      setAnalysis(data.analysis as AnalysisResult);
+      setAnalysis(data.analysis as NewAnalysisResult);
       setPastAnalyses((prev) => [
         {
           id: data.id || Date.now().toString(),
           courseName: cName,
           examType,
           documentTitles: readyDocs.map((d) => d.title),
-          analysis: data.analysis as AnalysisResult,
+          analysis: data.analysis as NewAnalysisResult,
           createdAtMs: Date.now(),
         },
         ...prev,
@@ -345,8 +350,11 @@ export default function QuestionAnalyzerPage() {
     }
   };
 
-  const generateQuestionAnswer = async (questionText: string) => {
+  const generateQuestionAnswer = async (questionText: string, marksLabel: string) => {
     if (!firebaseUser) return;
+    const mNum = parseInt(marksLabel, 10);
+    const cleanMarks = [2, 3, 5, 7, 10].includes(mNum) ? mNum : 10;
+    setAnswerMarks(cleanMarks);
     setAnsweringQuestion(questionText);
     setAnswerLoading(true);
     setGeneratedAnswer(null);
@@ -359,8 +367,8 @@ export default function QuestionAnalyzerPage() {
           prompt: questionText,
           courseId: activeCourse?.id ?? '',
           mode: 'exam_ready',
-          marks: 10,
-          outputLanguage,
+          marks: cleanMarks,
+          outputLanguage: 'mix',
         }),
       });
       const data = await res.json();
@@ -376,23 +384,18 @@ export default function QuestionAnalyzerPage() {
     setTimeout(() => setCopiedId(null), 1600);
   };
 
-  const chapters = analysis
-    ? Array.from(new Set(analysis.importantQuestions.map((q) => q.chapter).filter(Boolean)))
-    : [];
-
-  const filteredQuestions = (analysis?.importantQuestions ?? []).filter((q) => {
-    if (filterImp !== 'all' && q.importance !== filterImp) return false;
-    if (filterChapter !== 'all' && q.chapter !== filterChapter) return false;
-    if (searchQ.trim() && !q.question.toLowerCase().includes(searchQ.toLowerCase()) && !q.chapter.toLowerCase().includes(searchQ.toLowerCase())) {
+  const filteredPriority = (analysis?.topicPriorityTable ?? []).filter((r) => {
+    if (rankFilter !== 'ALL' && r.rank !== rankFilter) return false;
+    if (searchQ.trim() && !r.topic.toLowerCase().includes(searchQ.toLowerCase()) && !r.reason.toLowerCase().includes(searchQ.toLowerCase())) {
       return false;
     }
     return true;
   });
 
-  const copyAllImportant = () => {
-    if (!analysis) return;
-    const text = filteredQuestions
-      .map((q) => `${q.number}. [${IMPORTANCE_META[q.importance].label}] ${q.question} (${q.chapter})`)
+  const copyAllProbable = () => {
+    if (!analysis?.probableQuestionsByMarks) return;
+    const text = analysis.probableQuestionsByMarks
+      .map((grp) => `${grp.marksGroup}\n${grp.questions.map((q) => `${q.number}. [${q.tag}] ${q.question}`).join('\n')}`)
       .join('\n\n');
     copyText('ALL', text);
   };
@@ -400,13 +403,12 @@ export default function QuestionAnalyzerPage() {
   return (
     <AppShell title="Question Analyzer">
       <div className="space-y-5">
-        {/* Top Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setTab('analyze')}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border transition-all ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border ${
                 tab === 'analyze' ? 'bg-[#0A2259] text-white border-[#0A2259]' : 'bg-white text-slate-700 border-slate-200'
               }`}
             >
@@ -415,7 +417,7 @@ export default function QuestionAnalyzerPage() {
             <button
               type="button"
               onClick={() => setTab('history')}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border transition-all ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border ${
                 tab === 'history' ? 'bg-[#0A2259] text-white border-[#0A2259]' : 'bg-white text-slate-700 border-slate-200'
               }`}
             >
@@ -424,7 +426,6 @@ export default function QuestionAnalyzerPage() {
           </div>
         </div>
 
-        {/* SAVED ANALYSES HISTORY WITH DELETE & CLEAR ALL */}
         {tab === 'history' && (
           <Card className="overflow-hidden print:hidden">
             <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
@@ -447,16 +448,17 @@ export default function QuestionAnalyzerPage() {
                   <div
                     key={row.id}
                     onClick={() => {
-                      setAnalysis(row.analysis);
-                      setTab('analyze');
+                      if (row.analysis && 'topicPriorityTable' in row.analysis) {
+                        setAnalysis(row.analysis);
+                        setTab('analyze');
+                      }
                     }}
                     className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/70 cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-[#0A2259] truncate">{row.courseName}</p>
                       <p className="text-xs text-slate-500 truncate">
-                        {row.examType} • {row.documentTitles.length} doc(s) •{' '}
-                        {new Date(row.createdAtMs).toLocaleDateString()}
+                        {row.examType} • {row.documentTitles.length} doc(s) • {new Date(row.createdAtMs).toLocaleDateString()}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -479,22 +481,18 @@ export default function QuestionAnalyzerPage() {
 
         {tab === 'analyze' && (
           <>
-            {/* Colored Filled Question Analyzer Setup Card */}
             <div className="rounded-2xl overflow-hidden border border-[#0D7366]/25 bg-[#E6F4F1] dark:bg-[#0D211E] shadow-sm print:hidden">
-              {/* Rich Filled Deep Teal Banner */}
               <div className="bg-[#0A2259] px-5 py-4 text-white flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-xl bg-white/15 shrink-0">
-                    <FileSearch size={20} />
-                  </div>
+                  <div className="p-2 rounded-xl bg-white/15 shrink-0"><FileSearch size={20} /></div>
                   <div>
-                    <h2 className="text-sm sm:text-base font-extrabold">AI-Powered Exam Question Analyzer</h2>
+                    <h2 className="text-sm sm:text-base font-extrabold">Fin Space Question Analyzer</h2>
                     <p className="text-[11px] sm:text-xs text-white/85">
-                      Select course, combine multiple PDFs &amp; slides, pick exam type — one-click analysis.
+                      Evidence-based Topic Ranking (A/B/C), Repeated Questions &amp; Study Plan
                     </p>
                   </div>
                 </div>
-                <Badge variant="active">AUTO ANALYST</Badge>
+                <Badge variant="active">EVIDENCE AI</Badge>
               </div>
 
               <div className="p-4 sm:p-5 space-y-4">
@@ -513,31 +511,34 @@ export default function QuestionAnalyzerPage() {
                           {courses.length === 0 ? (
                             <option value="">No courses found in Admin yet</option>
                           ) : (
-                            courses.map((c) => (
-                              <option key={c.id} value={c.id}>{c.code} — {c.title}</option>
-                            ))
+                            courses.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.title}</option>)
                           )}
                         </select>
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-[#0D7366] mb-1">Output Language</label>
-                        <select
-                          value={outputLanguage}
-                          onChange={(e) => setOutputLanguage(e.target.value as 'en' | 'bn' | 'mix')}
-                          className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl"
-                        >
-                          <option value="en">Academic English</option>
-                          <option value="mix">English + বাংলা Explanations</option>
-                          <option value="bn">বাংলা (Bangla)</option>
-                        </select>
+                        <label className="block text-xs font-bold text-[#0D7366] mb-1">B. Examination Type</label>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {(['Midterm 1', 'Midterm 2', 'Final Examination'] as const).map((ex) => (
+                            <button
+                              key={ex}
+                              type="button"
+                              onClick={() => setExamType(ex)}
+                              className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition-all ${
+                                examType === ex ? 'bg-[#0D7366] text-white border-[#0D7366]' : 'bg-slate-50 text-slate-700 border-slate-200'
+                              }`}
+                            >
+                              {ex === 'Final Examination' ? 'Final' : ex}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
 
                     <div className="space-y-3 p-3.5 rounded-2xl bg-white/95 dark:bg-[#0C1715] border border-slate-200/80">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-bold text-[#0D7366]">
-                          B. Study Materials (Select Existing &amp;/or Upload New PDFs)
+                          C. Study Materials (Select Existing &amp;/or Upload PDFs)
                         </span>
                         <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
                           <input type="checkbox" checked={showAllSemMats} onChange={(e) => setShowAllSemMats(e.target.checked)} />
@@ -558,9 +559,7 @@ export default function QuestionAnalyzerPage() {
                                 type="button"
                                 onClick={() => toggleExistingMaterial(mat)}
                                 className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 text-xs transition-all ${
-                                  picked
-                                    ? 'bg-[#0D7366]/12 border-[#0D7366] text-slate-900'
-                                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                                  picked ? 'bg-[#0D7366]/12 border-[#0D7366] text-slate-900' : 'bg-slate-50 border-slate-200 text-slate-700'
                                 }`}
                               >
                                 <div className="flex items-center gap-2 min-w-0">
@@ -583,16 +582,15 @@ export default function QuestionAnalyzerPage() {
                           onChange={(e) => setDocCategoryForUpload(e.target.value)}
                           className="px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
                         >
-                          <option value="prev_question">Question Bank</option>
+                          <option value="prev_question">Past Questions</option>
                           <option value="slide">Lecture Slides</option>
-                          <option value="lecture_note">Teacher&apos;s Notes / Sheet</option>
-                          <option value="syllabus">Course Syllabus</option>
-                          <option value="reference">Reference Book</option>
-                          <option value="suggestion">Teacher Suggestions</option>
+                          <option value="lecture_note">Class Notes</option>
+                          <option value="syllabus">Syllabus</option>
+                          <option value="reference">Book Chapter</option>
                         </select>
 
-                        <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0D7366]/10 border border-[#0D7366]/30 text-xs font-bold text-[#0D7366] cursor-pointer hover:bg-[#0D7366]/20">
-                          <Upload size={14} /> Upload PDFs / Scans (≤ 3 MB each)
+                        <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0D7366]/10 border border-[#0D7366]/30 text-xs font-bold text-[#0D7366] cursor-pointer">
+                          <Upload size={14} /> Upload PDFs / Scans (≤ 3 MB)
                           <input type="file" multiple accept=".pdf,image/*,.txt" onChange={handleUploadNewFiles} className="hidden" />
                         </label>
                       </div>
@@ -603,15 +601,11 @@ export default function QuestionAnalyzerPage() {
                             <div key={d.key} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
                               <div className="min-w-0">
                                 <p className="font-bold text-slate-900 truncate">{d.title}</p>
-                                {d.status === 'loading' && <p className="text-[11px] text-[#0D7366]">Extracting text / running OCR...</p>}
+                                {d.status === 'loading' && <p className="text-[11px] text-[#0D7366]">Extracting text / OCR...</p>}
                                 {d.status === 'ready' && <p className="text-[11px] text-emerald-600">Ready ({d.pageCount ?? 1} page/chunk)</p>}
                                 {d.status === 'error' && <p className="text-[11px] text-red-500">{d.error}</p>}
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => setSelectedDocs((p) => p.filter((x) => x.key !== d.key))}
-                                className="p-1 text-slate-400 hover:text-red-500"
-                              >
+                              <button type="button" onClick={() => setSelectedDocs((p) => p.filter((x) => x.key !== d.key))} className="p-1 text-slate-400 hover:text-red-500">
                                 <Trash2 size={14} />
                               </button>
                             </div>
@@ -620,23 +614,13 @@ export default function QuestionAnalyzerPage() {
                       )}
                     </div>
 
+                    {/* Optional Exam Scope, Mark Distribution & Teacher Hints */}
                     <div className="p-3.5 rounded-2xl bg-white/95 dark:bg-[#0C1715] border border-slate-200/80 space-y-2">
-                      <label className="block text-xs font-bold text-[#0D7366]">C. Examination Type</label>
-                      <div className="grid grid-cols-3 gap-2">
-                        {(['Midterm 1', 'Midterm 2', 'Final Examination'] as const).map((ex) => (
-                          <button
-                            key={ex}
-                            type="button"
-                            onClick={() => setExamType(ex)}
-                            className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition-all ${
-                              examType === ex
-                                ? 'bg-[#0D7366] text-white border-[#0D7366] shadow-sm'
-                                : 'bg-slate-50 text-slate-700 border-slate-200'
-                            }`}
-                          >
-                            {ex}
-                          </button>
-                        ))}
+                      <p className="text-xs font-bold text-[#0D7366]">D. Optional Context (Improves Scope &amp; Rank Accuracy)</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input placeholder="Exam Scope (e.g. Ch 1–4)" value={examScope} onChange={(e) => setExamScope(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                        <input placeholder="Mark Pattern (e.g. 2+5+10)" value={markDistribution} onChange={(e) => setMarkDistribution(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                        <input placeholder="Teacher's Hints (optional)" value={teacherHints} onChange={(e) => setTeacherHints(e.target.value)} className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
                       </div>
                     </div>
 
@@ -655,7 +639,7 @@ export default function QuestionAnalyzerPage() {
                     >
                       <Sparkles size={16} />
                       {analyzing
-                        ? 'Cross-Analyzing All Documents...'
+                        ? 'Running 7-Step Analysis...'
                         : hasLoadingDocs
                         ? 'Extracting PDFs...'
                         : `Analyze Questions (${readyDocs.length} Ready)`}
@@ -668,195 +652,252 @@ export default function QuestionAnalyzerPage() {
             {analyzing && (
               <Card className="p-5 space-y-3">
                 <Skeleton className="h-6 w-64" />
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><Skeleton className="h-20" /><Skeleton className="h-20" /><Skeleton className="h-20" /><Skeleton className="h-20" /></div>
                 <Skeleton className="h-28 w-full" />
               </Card>
             )}
 
+            {/* 7-SECTION RESULT DASHBOARD */}
             {analysis && !analyzing && (
               <div className="space-y-5 animate-fs-in">
-                <Card className="p-4 flex flex-wrap items-center justify-between gap-2.5 bg-[#E6F4F1] dark:bg-[#0D211E] border-[#0D7366]/30">
-                  <div>
-                    <h3 className="text-base font-extrabold text-[#0A2259]">
-                      {analysis.overview.courseName} — {analysis.overview.examType}
-                    </h3>
-                    {analysis.overview.scopeNote && (
-                      <p className="text-xs text-slate-600 mt-0.5">{analysis.overview.scopeNote}</p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-2 print:hidden">
-                    <button
-                      type="button"
-                      onClick={copyAllImportant}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700"
-                    >
-                      {copiedId === 'ALL' ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
-                      Copy All
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => window.print()}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0A2259] text-white text-xs font-semibold"
-                    >
-                      <Printer size={13} /> Export / Print PDF
-                    </button>
-                  </div>
-                </Card>
-
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  <StatCard label="Docs Analyzed" value={`${analysis.overview.totalDocuments}`} icon={<FileText size={17} />} accent="navy" />
-                  <StatCard label="Questions Found" value={`${analysis.overview.totalQuestionsIdentified}`} icon={<FileSearch size={17} />} accent="blue" />
-                  <StatCard label="Important Topics" value={`${analysis.overview.importantTopicsCount}`} icon={<BookOpen size={17} />} accent="cyan" />
-                  <StatCard label="Repeated Found" value={`${analysis.overview.repeatedQuestionsCount}`} icon={<CheckCircle2 size={17} />} accent="success" />
-                </div>
-
-                <Card className="p-3.5 flex flex-col sm:flex-row gap-2.5 print:hidden">
-                  <div className="relative flex-1">
-                    <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
-                    <input
-                      placeholder="Search questions or chapters..."
-                      value={searchQ}
-                      onChange={(e) => setSearchQ(e.target.value)}
-                      className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                    />
-                  </div>
-                  <select
-                    value={filterImp}
-                    onChange={(e) => setFilterImp(e.target.value as typeof filterImp)}
-                    className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    <option value="all">All Importance Levels</option>
-                    <option value="very_important">Very Important</option>
-                    <option value="important">Important</option>
-                    <option value="moderately_important">Moderately Important</option>
-                    <option value="additional_practice">Additional Practice</option>
-                  </select>
-                  <select
-                    value={filterChapter}
-                    onChange={(e) => setFilterChapter(e.target.value)}
-                    className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    <option value="all">All Chapters</option>
-                    {chapters.map((ch) => <option key={ch} value={ch}>{ch}</option>)}
-                  </select>
-                </Card>
-
-                <div className="space-y-3">
-                  <h4 className="text-sm font-bold text-[#0A2259]">
-                    Important Exam Questions ({filteredQuestions.length})
-                  </h4>
-                  {filteredQuestions.map((q) => {
-                    const meta = IMPORTANCE_META[q.importance] ?? IMPORTANCE_META.important;
-                    const expanded = expandedMap[q.number] ?? true;
-                    return (
-                      <Card key={q.number} className="p-4 space-y-2.5">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="h-6 px-2 rounded-lg bg-[#0A2259] text-white text-xs font-bold inline-flex items-center">
-                              Q{q.number}
-                            </span>
-                            <Badge variant={meta.variant}>{meta.label}</Badge>
-                            <Badge variant="waived">{q.chapter}</Badge>
-                            {q.repetitionCount ? (
-                              <Badge variant="active">Repeated {q.repetitionCount}×</Badge>
-                            ) : null}
-                          </div>
-
-                          <div className="flex items-center gap-1.5 print:hidden">
-                            <button
-                              type="button"
-                              onClick={() => copyText(`q_${q.number}`, q.question)}
-                              className="p-1.5 rounded-lg border border-slate-200 text-slate-600"
-                              aria-label="Copy question"
-                            >
-                              {copiedId === `q_${q.number}` ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setExpandedMap((p) => ({ ...p, [q.number]: !expanded }))}
-                              className="p-1.5 rounded-lg border border-slate-200 text-slate-600"
-                            >
-                              {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                            </button>
-                          </div>
-                        </div>
-
-                        <p className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
-                          {q.question}
-                        </p>
-
-                        {expanded && (
-                          <div className="pt-2 border-t border-slate-100 space-y-2 text-xs">
-                            <p className="text-slate-700 leading-relaxed">
-                              <strong>Why Important:</strong> {q.whyImportant}
-                            </p>
-                            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
-                              <span><strong>Source:</strong> {q.sourceDocument} ({q.sourceLocation || 'Unavailable'})</span>
-                              {q.previousYears && <span><strong>Years:</strong> {q.previousYears}</span>}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => generateQuestionAnswer(q.question)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D7366] text-white text-xs font-semibold print:hidden"
-                            >
-                              <Sparkles size={12} /> Generate Exam Answer
-                            </button>
-                          </div>
-                        )}
-                      </Card>
-                    );
-                  })}
-                </div>
-
-                {analysis.potentialNewQuestions?.length > 0 && (
-                  <Card className="p-4 sm:p-5 space-y-3 border-2 border-[#0D7366]/30 bg-[#E6F4F1]/40 dark:bg-[#0D211E]/50">
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-sm font-bold text-[#0D7366]">
-                        AI-Generated Potential New Questions
-                      </h4>
-                      <Badge variant="pending">POTENTIAL / NOT FROM PAST EXAMS</Badge>
+                {/* 1. Summary Card */}
+                <Card className="p-4 sm:p-5 space-y-3 bg-[#E6F4F1] dark:bg-[#0D211E] border-[#0D7366]/30">
+                  <div className="flex flex-wrap items-start justify-between gap-2.5">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-extrabold text-[#0A2259]">
+                          {analysis.summary.course} — {analysis.summary.exam}
+                        </h3>
+                        <Badge
+                          variant={
+                            analysis.summary.confidence === 'High'
+                              ? 'paid'
+                              : analysis.summary.confidence === 'Medium'
+                              ? 'partial'
+                              : 'due'
+                          }
+                        >
+                          CONFIDENCE: {analysis.summary.confidence.toUpperCase()}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-slate-700 dark:text-slate-200">
+                        <strong>Scope:</strong> {analysis.summary.scope}
+                        {analysis.summary.theoryMathRatio ? ` • ${analysis.summary.theoryMathRatio}` : ''}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        <strong>Materials Used:</strong> {analysis.summary.materialsUsed.join(', ')}
+                      </p>
                     </div>
-                    <div className="space-y-2.5">
-                      {analysis.potentialNewQuestions.map((pq) => (
-                        <div key={pq.number} className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <Badge variant="waived">{pq.chapter}</Badge>
-                            <button
-                              type="button"
-                              onClick={() => generateQuestionAnswer(pq.question)}
-                              className="text-[11px] font-bold text-[#0D7366] hover:underline print:hidden"
-                            >
-                              Generate Answer →
-                            </button>
+
+                    <div className="flex flex-wrap gap-2 print:hidden">
+                      <button type="button" onClick={copyAllProbable} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700">
+                        {copiedId === 'ALL' ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                        Copy Questions
+                      </button>
+                      <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0A2259] text-white text-xs font-semibold">
+                        <Printer size={13} /> Print / PDF
+                      </button>
+                    </div>
+                  </div>
+
+                  {analysis.summary.flaggedMaterials && analysis.summary.flaggedMaterials.length > 0 && (
+                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                      <strong>Flagged Materials:</strong> {analysis.summary.flaggedMaterials.join(' • ')}
+                    </div>
+                  )}
+
+                  <p className="text-[11px] font-semibold text-[#0D7366] flex items-center gap-1.5">
+                    <ShieldAlert size={13} />
+                    {analysis.summary.disclaimer || 'These are predictions based on the uploaded materials, not a guarantee.'}
+                  </p>
+                </Card>
+
+                {/* 2. Topic Priority Table (Rank A / B / C) */}
+                <Card className="overflow-hidden">
+                  <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <h4 className="text-sm font-bold text-[#0A2259]">
+                      Topic Priority Table (Rank A / B / C)
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-2 print:hidden">
+                      <div className="relative">
+                        <Search size={13} className="absolute left-2.5 top-2 text-slate-400" />
+                        <input
+                          placeholder="Search topics..."
+                          value={searchQ}
+                          onChange={(e) => setSearchQ(e.target.value)}
+                          className="pl-7 pr-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+                        />
+                      </div>
+                      {(['ALL', 'A', 'B', 'C'] as const).map((rk) => (
+                        <button
+                          key={rk}
+                          type="button"
+                          onClick={() => setRankFilter(rk)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                            rankFilter === rk ? 'bg-[#0D7366] text-white border-[#0D7366]' : 'bg-slate-50 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {rk === 'ALL' ? 'All' : `Rank ${rk}`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-slate-100">
+                    {filteredPriority.map((row, i) => {
+                      const rm = RANK_BADGE[row.rank] ?? RANK_BADGE.B;
+                      return (
+                        <div key={i} className="p-4 space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-sm font-bold text-slate-900">{row.topic}</span>
+                            <div className="flex items-center gap-1.5">
+                              <Badge variant={rm.variant}>{rm.label}</Badge>
+                              <Badge variant="waived">{row.usualMarks}</Badge>
+                            </div>
                           </div>
-                          <p className="text-sm font-bold text-slate-900">{pq.number}. {pq.question}</p>
-                          <p className="text-xs text-slate-600">
-                            <strong>Supporting Material:</strong> {pq.supportingMaterial} — {pq.reason}
+                          <p className="text-xs text-slate-700 leading-relaxed">{row.reason}</p>
+                          <p className="text-[11px] text-slate-500">
+                            <strong>Asked:</strong> {row.timesAsked} • <strong>Source:</strong> {row.source}
                           </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Card>
+
+                {/* 3. Repeated Questions */}
+                {analysis.repeatedQuestions && analysis.repeatedQuestions.length > 0 && (
+                  <Card className="p-4 sm:p-5 space-y-3">
+                    <h4 className="text-sm font-bold text-[#0A2259] flex items-center gap-1.5">
+                      <Repeat size={15} className="text-[#0D7366]" /> Repeated Questions
+                    </h4>
+                    <div className="space-y-2.5">
+                      {analysis.repeatedQuestions.map((rq, idx) => (
+                        <div key={idx} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="active">{rq.years}</Badge>
+                            <Badge variant="waived">{rq.marks}</Badge>
+                            <Badge variant="inactive">{rq.type}</Badge>
+                          </div>
+                          <p className="text-sm font-bold text-slate-900">{rq.question}</p>
+                          <p className="text-xs text-slate-600">{rq.note}</p>
                         </div>
                       ))}
                     </div>
                   </Card>
                 )}
 
-                {analysis.topicAnalysis && (
+                {/* 4. Probable Questions Grouped by Marks */}
+                <div className="space-y-3">
+                  <h4 className="text-sm font-bold text-[#0A2259]">
+                    Probable Questions (Grouped by Marks)
+                  </h4>
+                  {analysis.probableQuestionsByMarks?.map((grp, gIdx) => (
+                    <Card key={gIdx} className="overflow-hidden">
+                      <div className="px-4 py-2.5 bg-[#0A2259] text-white text-xs font-bold flex items-center justify-between">
+                        <span>{grp.marksGroup}</span>
+                        <span>{grp.questions.length} Question(s)</span>
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {grp.questions.map((q) => (
+                          <div key={q.number} className="p-4 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge variant={q.tag.toLowerCase().includes('past') ? 'paid' : 'pending'}>
+                                  {q.tag}
+                                </Badge>
+                                <Badge variant="waived">{q.topic}</Badge>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => copyText(`pq_${gIdx}_${q.number}`, q.question)}
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-500 print:hidden"
+                              >
+                                {copiedId === `pq_${gIdx}_${q.number}` ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                              </button>
+                            </div>
+                            <p className="text-sm font-bold text-slate-900 leading-snug">
+                              {q.number}. {q.question}
+                            </p>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                              <span>Source: {q.source}</span>
+                              <button
+                                type="button"
+                                onClick={() => generateQuestionAnswer(q.question, grp.marksGroup)}
+                                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#0D7366] text-white font-semibold print:hidden"
+                              >
+                                <Sparkles size={11} /> Write {grp.marksGroup} Answer
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+
+                {/* 5. Math / Problem Section (If Relevant) */}
+                {analysis.mathSection && analysis.mathSection.length > 0 && (
                   <Card className="p-4 sm:p-5 space-y-3">
-                    <h4 className="text-sm font-bold text-[#0A2259]">Topic &amp; Chapter Analysis</h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                        <p className="font-bold text-[#0D7366]">Most Important Chapters</p>
-                        {analysis.topicAnalysis.mostImportantChapters?.map((t, i) => <p key={i}>• {t}</p>)}
-                      </div>
-                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                        <p className="font-bold text-emerald-700">Frequently Repeated Topics</p>
-                        {analysis.topicAnalysis.frequentlyRepeatedTopics?.map((t, i) => <p key={i}>• {t}</p>)}
-                      </div>
-                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                        <p className="font-bold text-amber-700">Teacher Emphasized &amp; Numericals</p>
-                        {analysis.topicAnalysis.teacherEmphasizedTopics?.map((t, i) => <p key={i}>• {t}</p>)}
-                        {analysis.topicAnalysis.numericalTopics?.map((t, i) => <p key={`n_${i}`}>• [Math] {t}</p>)}
-                      </div>
+                    <h4 className="text-sm font-bold text-[#0A2259] flex items-center gap-1.5">
+                      <Calculator size={16} className="text-[#0D7366]" /> Math &amp; Problem Section (English Step-by-Step)
+                    </h4>
+                    <div className="space-y-3">
+                      {analysis.mathSection.map((m, i) => (
+                        <div key={i} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                          <p className="text-sm font-bold text-[#0D7366]">{m.topic}</p>
+                          <p className="p-2.5 rounded-lg bg-[#0A2259] text-white font-mono text-xs sm:text-sm font-bold text-center">
+                            {m.formula}
+                          </p>
+                          <p className="text-xs text-slate-600">
+                            <strong>Problem Types:</strong> {m.problemTypes.join(' • ')}
+                          </p>
+                          {m.workedExample && (
+                            <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-1 text-xs font-mono text-slate-800">
+                              <p className="font-sans font-bold text-slate-900">{m.workedExample.problem}</p>
+                              {m.workedExample.steps.map((st, sIdx) => <p key={sIdx}>{st}</p>)}
+                              <p className="font-bold text-emerald-700 pt-1">Answer: {m.workedExample.finalAnswer}</p>
+                            </div>
+                          )}
+                        </div>
+                      ))}
                     </div>
+                  </Card>
+                )}
+
+                {/* 6. Study Plan (Ordered A -> B -> C) */}
+                {analysis.studyPlan && analysis.studyPlan.length > 0 && (
+                  <Card className="p-4 sm:p-5 space-y-3">
+                    <h4 className="text-sm font-bold text-[#0A2259] flex items-center gap-1.5">
+                      <ListChecks size={16} className="text-[#0D7366]" /> Recommended Study Plan (A → B → C)
+                    </h4>
+                    <div className="space-y-2">
+                      {analysis.studyPlan.map((sp, i) => (
+                        <div key={i} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-2">
+                              <Badge variant={RANK_BADGE[sp.rank]?.variant || 'active'}>Rank {sp.rank}</Badge>
+                              <strong className="text-sm text-slate-900">{sp.topic}</strong>
+                            </div>
+                            <p className="text-slate-600">{sp.actionNote}</p>
+                          </div>
+                          <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-[#0D7366] shrink-0">
+                            {sp.pagesOrSlides}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+                )}
+
+                {/* 7. Gaps (What to upload for a better analysis) */}
+                {analysis.gaps && analysis.gaps.length > 0 && (
+                  <Card className="p-4 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 space-y-1.5">
+                    <h4 className="text-xs font-bold uppercase text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                      <BookOpen size={14} /> Gaps — Upload These for Higher Confidence
+                    </h4>
+                    {analysis.gaps.map((g, i) => (
+                      <p key={i} className="text-xs text-slate-700">• {g}</p>
+                    ))}
                   </Card>
                 )}
               </div>
@@ -868,12 +909,11 @@ export default function QuestionAnalyzerPage() {
           <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden">
             <Card className="w-full max-w-2xl max-h-[88vh] overflow-y-auto p-4 sm:p-6 space-y-4 rounded-t-2xl sm:rounded-2xl animate-fs-drawer">
               <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-100">
-                <p className="text-sm font-bold text-[#0A2259]">Answer: {answeringQuestion}</p>
-                <button
-                  type="button"
-                  onClick={() => setAnsweringQuestion(null)}
-                  className="p-1.5 rounded-lg bg-slate-100 text-slate-600"
-                >
+                <div>
+                  <Badge variant="paid">{answerMarks} MARKS EXAM ANSWER</Badge>
+                  <p className="text-sm font-bold text-[#0A2259] mt-1">{answeringQuestion}</p>
+                </div>
+                <button type="button" onClick={() => setAnsweringQuestion(null)} className="p-1.5 rounded-lg bg-slate-100 text-slate-600">
                   <X size={16} />
                 </button>
               </div>
