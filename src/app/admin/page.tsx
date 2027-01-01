@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { collection, getDocs } from 'firebase/firestore';
-import { Pencil, Trash2, CheckCircle2, AlertCircle, X, BellRing, Send, KeyRound } from 'lucide-react';
+import { Pencil, Trash2, CheckCircle2, AlertCircle, X, BellRing, Send, KeyRound, Search, Loader2, Users, UserCheck, Clock, Wallet } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
@@ -78,10 +78,10 @@ export default function AdminPage() {
   const [note, setNote] = useState('');
   const [dueExpected, setDueExpected] = useState('500');
   const [dueDate, setDueDate] = useState(`${new Date().toISOString().slice(0, 7)}-10`);
-  const [monthlyRows, setMonthlyRows] = useState<{ uid: string; fullName: string; studentId: string; currentSemesterId: string; paid: boolean }[]>([]);
-  const [monthlyLoading, setMonthlyLoading] = useState(false);
-  const [monthlySavingUid, setMonthlySavingUid] = useState<string | null>(null);
+  const [monthlyRows, setMonthlyRows] = useState<{serial?:number;uid:string;fullName:string;studentId:string;currentSemesterId:string;due:{status:string;paidAmount:number;expectedAmount:number}}[]>([]);
   const [monthlySearch, setMonthlySearch] = useState('');
+  const [monthlyLoading, setMonthlyLoading] = useState(false);
+  const [savingUids, setSavingUids] = useState<Record<string, boolean>>({});
   const [expSem, setExpSem] = useState(YEAR_SEMESTER_OPTIONS[0].id);
   const [expAmount, setExpAmount] = useState('');
   const [expDesc, setExpDesc] = useState('');
@@ -224,53 +224,77 @@ export default function AdminPage() {
   };
 
   const loadMonthlyChecklist = useCallback(async () => {
-    if (!firebaseUser) return;
+    if (!firebaseUser || profile?.role !== 'super_admin') return;
     setMonthlyLoading(true);
     try {
       const token = await firebaseUser.getIdToken();
-      const res = await fetch(`/api/tour-fund/monthly-checklist?month=${encodeURIComponent(month)}`, {
+      const res = await fetch(`/api/tour-fund/monthly-checklist?month=${month}`, {
         headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not load monthly list.');
+      if (!res.ok) throw new Error(data.error || 'Could not load monthly records.');
       setMonthlyRows(data.students ?? []);
-    } catch (error) {
-      setToast({ ok: false, text: error instanceof Error ? error.message : 'Could not load monthly list.' });
+    } catch (err) {
+      setToast({ ok: false, text: err instanceof Error ? err.message : 'Could not load monthly records.' });
     } finally {
       setMonthlyLoading(false);
     }
-  }, [firebaseUser, month]);
+  }, [firebaseUser, profile?.role, month]);
 
   useEffect(() => {
-    if (tab === 'tour' && firebaseUser) loadMonthlyChecklist();
-  }, [tab, firebaseUser, loadMonthlyChecklist]);
+    if (tab === 'tour') loadMonthlyChecklist();
+  }, [tab, loadMonthlyChecklist]);
+
+  const refreshSummaries = useCallback(async () => {
+    const sumSnap = await getDocs(collection(db, 'tour_fund_summary'));
+    setSummaries(
+      sumSnap.docs.map(
+        (d) =>
+          d.data() as {
+            semesterId: string;
+            totalContributions: number;
+            totalExpenses: number;
+            availableBalance: number;
+          }
+      )
+    );
+  }, []);
 
   const toggleMonthlyPayment = async (uid: string, paid: boolean) => {
-    if (!firebaseUser || monthlySavingUid) return;
-    const previous = monthlyRows;
-    setMonthlyRows(rows => rows.map(row => row.uid === uid ? { ...row, paid } : row));
-    setMonthlySavingUid(uid);
-    setToast(null);
+    if (!firebaseUser || savingUids[uid]) return;
+    setSavingUids((prev) => ({ ...prev, [uid]: true }));
+    setMonthlyRows((rows) =>
+      rows.map((r) =>
+        r.uid === uid
+          ? { ...r, due: { ...r.due, status: paid ? 'paid' : 'due', paidAmount: paid ? 350 : 0, expectedAmount: 350 } }
+          : r
+      )
+    );
     try {
       const token = await firebaseUser.getIdToken();
       const res = await fetch('/api/tour-fund/monthly-checklist', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ targetUid: uid, month, paid }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Payment update failed.');
-      setToast({ ok: true, text: paid ? '৳350 payment added.' : 'Payment marked as due.' });
-      await Promise.all([loadMonthlyChecklist(), loadData()]);
-    } catch (error) {
-      setMonthlyRows(previous);
-      setToast({ ok: false, text: error instanceof Error ? error.message : 'Payment update failed.' });
+      if (!res.ok) throw new Error(data.error || 'Update failed.');
+      setToast({
+        ok: true,
+        text: paid
+          ? `৳350 collected and added to Tour Fund balance (${month}).`
+          : `৳350 collection reversed from Tour Fund balance (${month}).`,
+      });
+      await Promise.all([loadMonthlyChecklist(), refreshSummaries()]);
+    } catch (err) {
+      setToast({ ok: false, text: err instanceof Error ? err.message : 'Update failed.' });
+      await loadMonthlyChecklist();
     } finally {
-      setMonthlySavingUid(null);
+      setSavingUids((prev) => {
+        const next = { ...prev };
+        delete next[uid];
+        return next;
+      });
     }
   };
 
@@ -377,7 +401,8 @@ export default function AdminPage() {
             {toast.ok ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
             <span>{toast.text}</span>
           </div>
-        )}
+          );
+        })()}
 
         {tab === 'users' && (
           <Card className="p-4 space-y-4">
@@ -577,10 +602,192 @@ export default function AdminPage() {
               )}
             </Card>
           </div>
-        )}
+          );
+        })()}
 
-        {tab === 'tour' && (
+        {tab === 'tour' && (() => {
+          const [selectedYear, selectedMonthNum] = month.split('-');
+          const monthNames = [
+            'January', 'February', 'March', 'April', 'May', 'June',
+            'July', 'August', 'September', 'October', 'November', 'December',
+          ];
+          const currentYearNum = new Date().getFullYear();
+          const yearOptions = Array.from({ length: 7 }, (_, i) => String(currentYearNum - 2 + i));
+          const totalStudentsCount = monthlyRows.length;
+          const collectedCount = monthlyRows.filter((r) => r.due.status === 'paid').length;
+          const dueCount = totalStudentsCount - collectedCount;
+          const monthlyCollectedAmount = collectedCount * 350;
+          const filteredChecklist = monthlyRows.filter((r) =>
+            `${r.fullName} ${r.studentId}`.toLowerCase().includes(monthlySearch.toLowerCase().trim())
+          );
+
+          return (
           <div className="space-y-4">
+            <Card className="p-4 sm:p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm sm:text-base font-extrabold text-[#0A2259]">
+                    Monthly Tour Fund Collection Checklist
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Tick a student to collect ৳350 directly into Tour Fund balance &amp; history. Untick to reverse.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <select
+                    aria-label="Select Month"
+                    value={selectedMonthNum}
+                    onChange={(e) => setMonth(`${selectedYear}-${e.target.value}`)}
+                    className="px-3 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-[#0A2259]"
+                  >
+                    {monthNames.map((name, idx) => {
+                      const val = String(idx + 1).padStart(2, '0');
+                      return <option key={val} value={val}>{name}</option>;
+                    })}
+                  </select>
+                  <select
+                    aria-label="Select Year"
+                    value={selectedYear}
+                    onChange={(e) => setMonth(`${e.target.value}-${selectedMonthNum}`)}
+                    className="px-3 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-[#0A2259]"
+                  >
+                    {yearOptions.map((yr) => (
+                      <option key={yr} value={yr}>{yr}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Monthly Summary Cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3 flex items-center gap-2.5">
+                  <span className="p-2 rounded-lg bg-slate-200/70 text-[#0A2259] shrink-0"><Users size={15} /></span>
+                  <div>
+                    <p className="text-[11px] font-medium text-slate-500">Total Students</p>
+                    <p className="text-lg font-extrabold text-[#0A2259] tabular-nums">{totalStudentsCount}</p>
+                  </div>
+                </div>
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200/70 p-3 flex items-center gap-2.5">
+                  <span className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0"><UserCheck size={15} /></span>
+                  <div>
+                    <p className="text-[11px] font-medium text-emerald-700">Collected</p>
+                    <p className="text-lg font-extrabold text-emerald-700 tabular-nums">{collectedCount}</p>
+                  </div>
+                </div>
+                <div className="rounded-xl bg-rose-50 border border-rose-200/70 p-3 flex items-center gap-2.5">
+                  <span className="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0"><Clock size={15} /></span>
+                  <div>
+                    <p className="text-[11px] font-medium text-rose-700">Due</p>
+                    <p className="text-lg font-extrabold text-rose-700 tabular-nums">{dueCount}</p>
+                  </div>
+                </div>
+                <div className="rounded-xl bg-indigo-50 border border-indigo-200/70 p-3 flex items-center gap-2.5">
+                  <span className="p-2 rounded-lg bg-indigo-100 text-[#0A2259] shrink-0"><Wallet size={15} /></span>
+                  <div>
+                    <p className="text-[11px] font-medium text-indigo-700">Monthly Collection</p>
+                    <p className="text-lg font-extrabold text-[#0A2259] tabular-nums">৳{monthlyCollectedAmount.toLocaleString()}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Search Bar */}
+              <div className="relative">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={monthlySearch}
+                  onChange={(e) => setMonthlySearch(e.target.value)}
+                  placeholder="Search by student name or student ID..."
+                  className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0A2259]/20"
+                />
+              </div>
+
+              {/* Serial-wise Checklist */}
+              {monthlyLoading ? (
+                <div className="space-y-2 py-2">
+                  <Skeleton className="h-12" />
+                  <Skeleton className="h-12" />
+                  <Skeleton className="h-12" />
+                </div>
+              ) : (
+                <div className="border border-slate-200/80 rounded-xl overflow-hidden">
+                  <div className="hidden sm:grid sm:grid-cols-[56px_1fr_140px_130px_72px] items-center gap-2 px-3.5 py-2.5 bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                    <span>SL</span>
+                    <span>Student Name</span>
+                    <span>Student ID</span>
+                    <span>Status</span>
+                    <span className="text-center">Collect</span>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {filteredChecklist.map((student, idx) => {
+                      const isPaid = student.due.status === 'paid';
+                      const isSaving = Boolean(savingUids[student.uid]);
+                      const serialNo = student.serial ?? idx + 1;
+                      return (
+                        <label
+                          key={student.uid}
+                          className={`grid grid-cols-[36px_1fr_auto] sm:grid-cols-[56px_1fr_140px_130px_72px] items-center gap-2 px-3 sm:px-3.5 py-3 transition-colors cursor-pointer ${
+                            isPaid ? 'bg-emerald-50/40 hover:bg-emerald-50/70' : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="text-xs font-bold text-slate-400 tabular-nums">
+                            {String(serialNo).padStart(2, '0')}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-xs font-bold text-[#0A2259] truncate">
+                              {student.fullName}
+                            </span>
+                            <span className="block sm:hidden text-[11px] text-slate-500 tabular-nums">
+                              {student.studentId || '—'} · {getSemesterLabel(student.currentSemesterId)}
+                            </span>
+                          </span>
+                          <span className="hidden sm:block text-xs font-mono text-slate-600 tabular-nums">
+                            {student.studentId || '—'}
+                          </span>
+                          <span className="hidden sm:inline-flex">
+                            <span
+                              className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
+                                isPaid
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : 'bg-rose-100 text-rose-700'
+                              }`}
+                            >
+                              {isPaid ? 'PAID · ৳350' : 'DUE · ৳350'}
+                            </span>
+                          </span>
+                          <span className="flex items-center justify-end sm:justify-center gap-2">
+                            <span
+                              className={`sm:hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                                isPaid
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : 'bg-rose-100 text-rose-700'
+                              }`}
+                            >
+                              {isPaid ? 'PAID' : 'DUE'}
+                            </span>
+                            {isSaving ? (
+                              <Loader2 size={18} className="animate-spin text-[#0A2259]" />
+                            ) : (
+                              <input
+                                type="checkbox"
+                                checked={isPaid}
+                                disabled={isSaving}
+                                onChange={(e) => toggleMonthlyPayment(student.uid, e.target.checked)}
+                                className="h-5 w-5 rounded accent-emerald-600 cursor-pointer shrink-0"
+                              />
+                            )}
+                          </span>
+                        </label>
+                      );
+                    })}
+                    {filteredChecklist.length === 0 && (
+                      <p className="p-6 text-center text-xs text-slate-500">
+                        {monthlyRows.length === 0 ? 'No active students found.' : 'No students match your search.'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </Card>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {summaries.map((s, idx) => (
                 <Card key={s.semesterId || idx} className="p-4">
@@ -613,59 +820,19 @@ export default function AdminPage() {
 
               <div className="space-y-4">
                 <Card className="p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-bold text-[#0A2259]">Monthly Tour Fund Collection</h3>
-                      <p className="text-[11px] text-slate-500 mt-0.5">একবার টিক দিলেই ৳350 জমা হবে। টিক তুলে দিলে Due হবে।</p>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">৳350 / student</span>
-                  </div>
-                  <div className="flex gap-2">
-                    <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="min-w-0 flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
-                    <input value={monthlySearch} onChange={(e) => setMonthlySearch(e.target.value)} placeholder="Search name / ID" className="min-w-0 flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
-                  </div>
+                  <h3 className="text-sm font-bold text-[#0A2259]">Set Monthly Expected Due</h3>
+                  <select value={selectedUid} onChange={(e) => setSelectedUid(e.target.value)} className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+                    <option value="">Select Student...</option>
+                    {students.map((s) => <option key={s.uid} value={s.uid}>{s.studentId} — {s.fullName}</option>)}
+                  </select>
                   <div className="grid grid-cols-3 gap-2">
-                    <div className="rounded-xl bg-slate-50 p-2">
-                      <p className="text-[10px] text-slate-500">Students</p>
-                      <p className="text-sm font-bold text-slate-800">{monthlyRows.length}</p>
-                    </div>
-                    <div className="rounded-xl bg-emerald-50 p-2">
-                      <p className="text-[10px] text-emerald-700">Paid</p>
-                      <p className="text-sm font-bold text-emerald-800">{monthlyRows.filter(row => row.paid).length}</p>
-                    </div>
-                    <div className="rounded-xl bg-amber-50 p-2">
-                      <p className="text-[10px] text-amber-700">Collected</p>
-                      <p className="text-sm font-bold text-amber-800">৳{(monthlyRows.filter(row => row.paid).length * 350).toLocaleString()}</p>
-                    </div>
+                    <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="px-2 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                    <input type="number" placeholder="Expected ৳" value={dueExpected} onChange={(e) => setDueExpected(e.target.value)} className="px-2 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                    <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="px-2 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
                   </div>
-                  <div className="max-h-[460px] overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-xl">
-                    {monthlyLoading ? (
-                      <div className="p-5 text-center text-xs text-slate-500">Loading student list...</div>
-                    ) : monthlyRows.filter(row => `${row.fullName} ${row.studentId}`.toLowerCase().includes(monthlySearch.toLowerCase())).length === 0 ? (
-                      <div className="p-5 text-center text-xs text-slate-500">No students found.</div>
-                    ) : monthlyRows.filter(row => `${row.fullName} ${row.studentId}`.toLowerCase().includes(monthlySearch.toLowerCase())).map((row, index) => (
-                      <label key={row.uid} className="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-slate-50 cursor-pointer">
-                        <span className="flex items-center gap-3 min-w-0">
-                          <span className="w-6 text-right text-[11px] text-slate-400 tabular-nums">{index + 1}.</span>
-                          <span className="min-w-0">
-                            <span className="block text-xs font-semibold text-slate-800 truncate">{row.fullName}</span>
-                            <span className="block text-[10px] text-slate-500">{row.studentId || row.currentSemesterId}</span>
-                          </span>
-                        </span>
-                        <span className="flex items-center gap-2 shrink-0">
-                          <span className={`text-[10px] font-bold ${row.paid ? 'text-emerald-700' : 'text-amber-700'}`}>{row.paid ? 'PAID' : 'DUE'}</span>
-                          <input
-                            type="checkbox"
-                            checked={row.paid}
-                            disabled={monthlySavingUid !== null}
-                            onChange={(event) => toggleMonthlyPayment(row.uid, event.target.checked)}
-                            className="h-5 w-5 accent-emerald-600"
-                          />
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                  <p className="text-[10px] text-slate-400">Checkbox পরিবর্তন Firebase-এ সঙ্গে সঙ্গে সংরক্ষিত হয়।</p>
+                  <button disabled={busy} onClick={() => callApi('/api/tour-fund/dues', 'POST', { targetUid: selectedUid, month, expectedAmount: dueExpected, dueDate })} className="w-full py-2.5 rounded-xl bg-[#0D7366] text-white text-xs font-semibold">
+                    Save Monthly Due
+                  </button>
                 </Card>
 
                 <Card className="p-4 space-y-3">
@@ -682,7 +849,8 @@ export default function AdminPage() {
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* TAB 4: ONE-CLICK PHONE PUSH ALERTS & VAPID HELPER */}
         {tab === 'alerts' && (
@@ -798,7 +966,8 @@ export default function AdminPage() {
               </button>
             </Card>
           </div>
-        )}
+          );
+        })()}
       </div>
     </AppShell>
   );
