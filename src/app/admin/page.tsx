@@ -78,6 +78,10 @@ export default function AdminPage() {
   const [note, setNote] = useState('');
   const [dueExpected, setDueExpected] = useState('500');
   const [dueDate, setDueDate] = useState(`${new Date().toISOString().slice(0, 7)}-10`);
+  const [monthlyRows, setMonthlyRows] = useState<{ uid: string; fullName: string; studentId: string; currentSemesterId: string; paid: boolean }[]>([]);
+  const [monthlyLoading, setMonthlyLoading] = useState(false);
+  const [monthlySavingUid, setMonthlySavingUid] = useState<string | null>(null);
+  const [monthlySearch, setMonthlySearch] = useState('');
   const [expSem, setExpSem] = useState(YEAR_SEMESTER_OPTIONS[0].id);
   const [expAmount, setExpAmount] = useState('');
   const [expDesc, setExpDesc] = useState('');
@@ -216,6 +220,57 @@ export default function AdminPage() {
       }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const loadMonthlyChecklist = useCallback(async () => {
+    if (!firebaseUser) return;
+    setMonthlyLoading(true);
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch(`/api/tour-fund/monthly-checklist?month=${encodeURIComponent(month)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load monthly list.');
+      setMonthlyRows(data.students ?? []);
+    } catch (error) {
+      setToast({ ok: false, text: error instanceof Error ? error.message : 'Could not load monthly list.' });
+    } finally {
+      setMonthlyLoading(false);
+    }
+  }, [firebaseUser, month]);
+
+  useEffect(() => {
+    if (tab === 'tour' && firebaseUser) loadMonthlyChecklist();
+  }, [tab, firebaseUser, loadMonthlyChecklist]);
+
+  const toggleMonthlyPayment = async (uid: string, paid: boolean) => {
+    if (!firebaseUser || monthlySavingUid) return;
+    const previous = monthlyRows;
+    setMonthlyRows(rows => rows.map(row => row.uid === uid ? { ...row, paid } : row));
+    setMonthlySavingUid(uid);
+    setToast(null);
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/tour-fund/monthly-checklist', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ targetUid: uid, month, paid }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Payment update failed.');
+      setToast({ ok: true, text: paid ? '৳350 payment added.' : 'Payment marked as due.' });
+      await Promise.all([loadMonthlyChecklist(), loadData()]);
+    } catch (error) {
+      setMonthlyRows(previous);
+      setToast({ ok: false, text: error instanceof Error ? error.message : 'Payment update failed.' });
+    } finally {
+      setMonthlySavingUid(null);
     }
   };
 
@@ -558,19 +613,59 @@ export default function AdminPage() {
 
               <div className="space-y-4">
                 <Card className="p-4 space-y-3">
-                  <h3 className="text-sm font-bold text-[#0A2259]">Set Monthly Expected Due</h3>
-                  <select value={selectedUid} onChange={(e) => setSelectedUid(e.target.value)} className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
-                    <option value="">Select Student...</option>
-                    {students.map((s) => <option key={s.uid} value={s.uid}>{s.studentId} — {s.fullName}</option>)}
-                  </select>
-                  <div className="grid grid-cols-3 gap-2">
-                    <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="px-2 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
-                    <input type="number" placeholder="Expected ৳" value={dueExpected} onChange={(e) => setDueExpected(e.target.value)} className="px-2 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
-                    <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="px-2 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#0A2259]">Monthly Tour Fund Collection</h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5">একবার টিক দিলেই ৳350 জমা হবে। টিক তুলে দিলে Due হবে।</p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">৳350 / student</span>
                   </div>
-                  <button disabled={busy} onClick={() => callApi('/api/tour-fund/dues', 'POST', { targetUid: selectedUid, month, expectedAmount: dueExpected, dueDate })} className="w-full py-2.5 rounded-xl bg-[#0D7366] text-white text-xs font-semibold">
-                    Save Monthly Due
-                  </button>
+                  <div className="flex gap-2">
+                    <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="min-w-0 flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                    <input value={monthlySearch} onChange={(e) => setMonthlySearch(e.target.value)} placeholder="Search name / ID" className="min-w-0 flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="rounded-xl bg-slate-50 p-2">
+                      <p className="text-[10px] text-slate-500">Students</p>
+                      <p className="text-sm font-bold text-slate-800">{monthlyRows.length}</p>
+                    </div>
+                    <div className="rounded-xl bg-emerald-50 p-2">
+                      <p className="text-[10px] text-emerald-700">Paid</p>
+                      <p className="text-sm font-bold text-emerald-800">{monthlyRows.filter(row => row.paid).length}</p>
+                    </div>
+                    <div className="rounded-xl bg-amber-50 p-2">
+                      <p className="text-[10px] text-amber-700">Collected</p>
+                      <p className="text-sm font-bold text-amber-800">৳{(monthlyRows.filter(row => row.paid).length * 350).toLocaleString()}</p>
+                    </div>
+                  </div>
+                  <div className="max-h-[460px] overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-xl">
+                    {monthlyLoading ? (
+                      <div className="p-5 text-center text-xs text-slate-500">Loading student list...</div>
+                    ) : monthlyRows.filter(row => `${row.fullName} ${row.studentId}`.toLowerCase().includes(monthlySearch.toLowerCase())).length === 0 ? (
+                      <div className="p-5 text-center text-xs text-slate-500">No students found.</div>
+                    ) : monthlyRows.filter(row => `${row.fullName} ${row.studentId}`.toLowerCase().includes(monthlySearch.toLowerCase())).map((row, index) => (
+                      <label key={row.uid} className="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-slate-50 cursor-pointer">
+                        <span className="flex items-center gap-3 min-w-0">
+                          <span className="w-6 text-right text-[11px] text-slate-400 tabular-nums">{index + 1}.</span>
+                          <span className="min-w-0">
+                            <span className="block text-xs font-semibold text-slate-800 truncate">{row.fullName}</span>
+                            <span className="block text-[10px] text-slate-500">{row.studentId || row.currentSemesterId}</span>
+                          </span>
+                        </span>
+                        <span className="flex items-center gap-2 shrink-0">
+                          <span className={`text-[10px] font-bold ${row.paid ? 'text-emerald-700' : 'text-amber-700'}`}>{row.paid ? 'PAID' : 'DUE'}</span>
+                          <input
+                            type="checkbox"
+                            checked={row.paid}
+                            disabled={monthlySavingUid !== null}
+                            onChange={(event) => toggleMonthlyPayment(row.uid, event.target.checked)}
+                            className="h-5 w-5 accent-emerald-600"
+                          />
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-slate-400">Checkbox পরিবর্তন Firebase-এ সঙ্গে সঙ্গে সংরক্ষিত হয়।</p>
                 </Card>
 
                 <Card className="p-4 space-y-3">
