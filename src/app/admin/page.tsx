@@ -6,6 +6,7 @@ import { collection, getDocs } from 'firebase/firestore';
 import { Pencil, Trash2, CheckCircle2, AlertCircle, X, BellRing, Send, KeyRound } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { AdminTourQuickSheet } from '@/components/modules/AdminTourQuickSheet';
+import { AdminResultsManager } from '@/components/modules/AdminResultsManager';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
 import { useAuth } from '@/context/AuthContext';
@@ -51,7 +52,7 @@ interface AcademicRow {
 export default function AdminPage() {
   const { firebaseUser, profile, loading } = useAuth();
   const router = useRouter();
-  const [tab, setTab] = useState<'users' | 'academics' | 'tour' | 'alerts'>('users');
+  const [tab, setTab] = useState<'users' | 'academics' | 'tour' | 'results' | 'alerts'>('users');
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [summaries, setSummaries] = useState<
     { semesterId: string; totalContributions: number; totalExpenses: number; availableBalance: number }[]
@@ -296,6 +297,7 @@ export default function AdminPage() {
             { id: 'users', label: `Users (${users.length})` },
             { id: 'academics', label: `Courses & Academics (${academics.courses.length})` },
             { id: 'tour', label: 'Tour Fund Management' },
+            { id: 'results', label: '🎓 Results' },
             { id: 'alerts', label: '🔔 Alerts & Push' },
           ].map((t) => (
             <button
@@ -592,7 +594,9 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* TAB 4: ONE-CLICK PHONE PUSH ALERTS & VAPID HELPER */}
+        {tab === 'results' && <AdminResultsManager />}
+
+        {/* TAB 5: ONE-CLICK PHONE PUSH ALERTS & VAPID HELPER */}
         {tab === 'alerts' && (
           <div className="space-y-4">
             {vapidInfo && !vapidInfo.configured && (
