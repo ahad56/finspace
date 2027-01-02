@@ -77,7 +77,7 @@ export default function AdminPage() {
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
-  const [dueExpected, setDueExpected] = useState('500');
+  const [dueExpected, setDueExpected] = useState('350');
   const [dueDate, setDueDate] = useState(`${new Date().toISOString().slice(0, 7)}-10`);
   const [expSem, setExpSem] = useState(YEAR_SEMESTER_OPTIONS[0].id);
   const [expAmount, setExpAmount] = useState('');
