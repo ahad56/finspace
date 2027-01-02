@@ -56,7 +56,7 @@ export function AdminTourQuickSheet({ onUpdated }: { onUpdated?: () => void }) {
     String(now.getMonth() + 1).padStart(2, '0')
   );
   const [semesterId, setSemesterId] = useState('ALL');
-  const [defaultAmount, setDefaultAmount] = useState('500');
+  const [defaultAmount, setDefaultAmount] = useState('350');
   const [search, setSearch] = useState('');
 
   const [students, setStudents] = useState<SheetStudent[]>([]);
@@ -93,7 +93,7 @@ export function AdminTourQuickSheet({ onUpdated }: { onUpdated?: () => void }) {
     loadSheet();
   }, [loadSheet]);
 
-  const parsedDefault = Math.max(1, Number(defaultAmount) || 500);
+  const parsedDefault = Math.max(1, Number(defaultAmount) || 350);
 
   const toggleStudent = async (st: SheetStudent, currentlyPaid: boolean) => {
     if (!firebaseUser || togglingUid) return;
