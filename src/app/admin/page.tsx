@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { collection, getDocs } from 'firebase/firestore';
 import { Pencil, Trash2, CheckCircle2, AlertCircle, X, BellRing, Send, KeyRound } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { AdminTourQuickSheet } from '@/components/modules/AdminTourQuickSheet';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
 import { useAuth } from '@/context/AuthContext';
@@ -526,6 +527,8 @@ export default function AdminPage() {
 
         {tab === 'tour' && (
           <div className="space-y-4">
+            <AdminTourQuickSheet onUpdated={loadData} />
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {summaries.map((s, idx) => (
                 <Card key={s.semesterId || idx} className="p-4">
